@@ -1,0 +1,77 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { requireUserId } from "@/lib/requireUser";
+
+export const dynamic = "force-dynamic";
+
+async function findOwnedItem(id: string, userId: string) {
+  const item = await prisma.mediaItem.findUnique({ where: { id } });
+  if (!item || item.userId !== userId) return null;
+  return item;
+}
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  const auth = await requireUserId();
+  if (auth instanceof NextResponse) return auth;
+
+  const item = await findOwnedItem(params.id, auth);
+  if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  return NextResponse.json({ item });
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  const auth = await requireUserId();
+  if (auth instanceof NextResponse) return auth;
+
+  const existing = await findOwnedItem(params.id, auth);
+  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const body = await req.json();
+  const data: Record<string, unknown> = {};
+
+  const passthrough = [
+    "title",
+    "creator",
+    "genre",
+    "coverUrl",
+    "overview",
+    "status",
+    "notes",
+    "externalSource",
+    "externalId",
+    "externalUrl",
+  ];
+  for (const key of passthrough) {
+    if (key in body) data[key] = body[key] || null;
+  }
+  if ("type" in body) data.type = body.type;
+  if ("year" in body) data.year = body.year != null ? Number(body.year) : null;
+  if ("rating" in body) data.rating = body.rating != null ? Number(body.rating) : null;
+  if ("progress" in body) data.progress = body.progress != null ? Number(body.progress) : null;
+  if ("totalUnits" in body) data.totalUnits = body.totalUnits != null ? Number(body.totalUnits) : null;
+  if ("startedAt" in body) data.startedAt = body.startedAt ? new Date(body.startedAt) : null;
+  if ("finishedAt" in body) data.finishedAt = body.finishedAt ? new Date(body.finishedAt) : null;
+
+  const item = await prisma.mediaItem.update({ where: { id: params.id }, data });
+  return NextResponse.json({ item });
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  const auth = await requireUserId();
+  if (auth instanceof NextResponse) return auth;
+
+  const existing = await findOwnedItem(params.id, auth);
+  if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  await prisma.mediaItem.delete({ where: { id: params.id } });
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,15 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mediashelf
+      POSTGRES_PASSWORD: mediashelf
+      POSTGRES_DB: mediashelf
+    ports:
+      - "5432:5432"
+    volumes:
+      - mediashelf_pgdata:/var/lib/postgresql/data
+
+volumes:
+  mediashelf_pgdata:

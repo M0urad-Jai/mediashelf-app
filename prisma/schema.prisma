@@ -1,0 +1,81 @@
+// MediaShelf — data model
+// Single-user by default (see src/lib/auth.ts for the extension point).
+// Deliberately generic: one MediaItem model covers all five media types via
+// a `type` discriminator + a small set of shared fields, so the AI layer
+// added later can query across all of them in one place.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MediaType {
+  BOOK
+  MOVIE
+  ALBUM
+  SHOW
+  ANIME
+}
+
+enum ItemStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  DNF // did not finish
+}
+
+model User {
+  id           String      @id @default(cuid())
+  email        String      @unique
+  name         String?
+  passwordHash String
+  // bumped on password change to invalidate any JWTs issued before it
+  securityStamp String     @default(cuid())
+  items        MediaItem[]
+  createdAt    DateTime    @default(now())
+}
+
+model MediaItem {
+  id     String    @id @default(cuid())
+  userId String
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type   MediaType
+  title  String
+  // author / director / artist / studio — meaning depends on `type`
+  creator String?
+  year    Int?
+  genre   String?
+  coverUrl String?
+  overview String? // synopsis/description pulled from the source API
+
+  // where the metadata came from, so the detail page can build the right
+  // "find it" link (JustWatch for film/tv, Open Library for books, etc.)
+  externalSource String? // "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "ANILIST"
+  externalId     String?
+  externalUrl    String? // direct link to the source's page for this item
+
+  status  ItemStatus @default(PLANNED)
+  // half-star ratings: 0, 0.5, 1 ... 5
+  rating  Float?
+
+  notes   String?
+
+  // progress tracking (pages read / episodes watched / tracks heard)
+  progress   Int?
+  totalUnits Int?
+
+  startedAt  DateTime?
+  finishedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, type])
+  @@index([userId, status])
+  @@index([userId, type, status])
+}
