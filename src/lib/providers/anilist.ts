@@ -1,72 +1,88 @@
 import { ExternalResult } from "./types";
 
-// Jikan (https://jikan.moe) is an unofficial REST wrapper around the
-// MyAnimeList (MAL) database. It's free and needs no API key, but it is
-// rate-limited (~3 req/sec, ~60 req/min) and occasionally returns 429s
-// under load, so we retry once with a short backoff before giving up.
-const JIKAN_BASE = "https://api.jikan.moe/v4";
+// AniList's GraphQL API (https://anilist.co/graphql) — public, no API key,
+// and considerably more reliable than Jikan/MyAnimeList's REST wrapper in
+// practice (higher, clearer rate limits: 90 req/min, with rate-limit
+// headers you can actually read, versus Jikan's ~3 req/sec shared across
+// every unauthenticated user of that service).
+const ANILIST_ENDPOINT = "https://graphql.anilist.co";
 
-type JikanAnime = {
-  mal_id: number;
-  title: string;
-  title_english: string | null;
-  synopsis: string | null;
-  year: number | null;
-  aired: { prop: { from: { year: number | null } } };
-  genres: { name: string }[];
-  studios: { name: string }[];
-  images: {
-    webp?: { large_image_url?: string; image_url?: string };
-    jpg?: { large_image_url?: string; image_url?: string };
-  };
-  url: string;
-};
-
-type JikanSearchResponse = {
-  data: JikanAnime[];
-};
-
-async function fetchWithRetry(url: string, attempt = 0): Promise<Response> {
-  const res = await fetch(url, { next: { revalidate: 3600 } });
-
-  // Jikan returns 429 when the ~3req/s limit is hit. One short retry is
-  // enough for interactive search — we don't want to stall the request
-  // longer than that.
-  if (res.status === 429 && attempt < 1) {
-    await new Promise((r) => setTimeout(r, 800));
-    return fetchWithRetry(url, attempt + 1);
+const QUERY = `
+query ($search: String) {
+  Page(perPage: 12) {
+    media(search: $search, type: ANIME) {
+      id
+      title { romaji english }
+      startDate { year }
+      genres
+      description(asHtml: false)
+      coverImage { medium large }
+      studios(isMain: true) { nodes { name } }
+      siteUrl
+    }
   }
+}`;
 
-  return res;
-}
+type AniListMedia = {
+  id: number;
+  title: { romaji: string; english: string | null };
+  startDate: { year: number | null };
+  genres: string[];
+  description: string | null;
+  coverImage: { medium: string | null; large: string | null };
+  studios: { nodes: { name: string }[] };
+  siteUrl: string;
+};
+
+type AniListResponse = {
+  data?: { Page?: { media?: AniListMedia[] } };
+  errors?: { message: string }[];
+};
 
 export async function searchAnime(query: string): Promise<ExternalResult[]> {
   try {
-    const url = `${JIKAN_BASE}/anime?q=${encodeURIComponent(query)}&limit=12&sfw=true`;
-    const res = await fetchWithRetry(url);
-    if (!res.ok) return [];
+    const res = await fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: QUERY, variables: { search: query } }),
+      next: { revalidate: 3600 },
+    });
 
-    const data: JikanSearchResponse = await res.json();
-    const media = data?.data ?? [];
+    if (!res.ok) {
+      // If anime search "isn't working", check the server terminal for
+      // this line first — it'll say whether AniList is rate-limiting you
+      // (429), rejecting the query (4xx), or erroring (5xx).
+      const body = await res.text().catch(() => "");
+      console.error(
+        `AniList searchAnime failed: ${res.status} ${res.statusText} for query "${query}". Response: ${body.slice(0, 300)}`
+      );
+      return [];
+    }
+
+    const data: AniListResponse = await res.json();
+    if (data.errors?.length) {
+      console.error(`AniList searchAnime returned errors for query "${query}":`, data.errors);
+      return [];
+    }
+
+    const media = data?.data?.Page?.media ?? [];
 
     return media.map((m) => ({
-      externalSource: "JIKAN" as const,
-      externalId: String(m.mal_id),
-      title: m.title_english || m.title,
-      creator: m.studios?.[0]?.name ?? null,
-      year: m.year ?? m.aired?.prop?.from?.year ?? null,
-      genre: m.genres?.[0]?.name ?? null,
-      coverUrl:
-        m.images?.webp?.large_image_url ??
-        m.images?.jpg?.large_image_url ??
-        m.images?.webp?.image_url ??
-        m.images?.jpg?.image_url ??
-        null,
-      overview: m.synopsis ? m.synopsis.replace(/\s*\[Written by[^\]]*\]\s*$/i, "").slice(0, 600) : null,
-      externalUrl: m.url,
+      externalSource: "ANILIST" as const,
+      externalId: String(m.id),
+      title: m.title.english || m.title.romaji,
+      creator: m.studios?.nodes?.[0]?.name ?? null,
+      year: m.startDate?.year ?? null,
+      genre: m.genres?.[0] ?? null,
+      coverUrl: m.coverImage?.large ?? m.coverImage?.medium ?? null,
+      overview: m.description ? m.description.replace(/<[^>]+>/g, "").slice(0, 600) : null,
+      externalUrl: m.siteUrl,
     }));
   } catch (err) {
-    console.error("Jikan searchAnime failed:", err);
+    // Network-level failure (DNS, connection refused, timeout, etc.) — if
+    // you're self-hosting somewhere with restricted outbound network
+    // access, this is the line that will tell you.
+    console.error(`AniList searchAnime failed for query "${query}":`, err);
     return [];
   }
 }

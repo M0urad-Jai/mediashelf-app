@@ -12,7 +12,7 @@ export function findItLink(item: Pick<MediaItem, "type" | "title" | "externalUrl
         ? "View on Open Library"
         : item.type === "ALBUM"
         ? "View on MusicBrainz"
-        : "View on MyAnimeList";
+        : "View on AniList";
     return { url: item.externalUrl, label };
   }
 
@@ -28,7 +28,7 @@ export function findItLink(item: Pick<MediaItem, "type" | "title" | "externalUrl
     case "ALBUM":
       return { url: `https://open.spotify.com/search/${q}`, label: "Find where to listen" };
     case "ANIME":
-      return { url: `https://myanimelist.net/anime.php?q=${q}`, label: "Find where to watch" };
+      return { url: `https://anilist.co/search/anime?search=${q}`, label: "Find where to watch" };
     default:
       return { url: `https://www.google.com/search?q=${q}`, label: "Search the web" };
   }

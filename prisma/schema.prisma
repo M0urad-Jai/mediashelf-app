@@ -99,7 +99,7 @@ model MediaItem {
 
   // where the metadata came from, so the detail page can build the right
   // "find it" link (JustWatch for film/tv, Open Library for books, etc.)
-  externalSource String? // "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "JIKAN"
+  externalSource String? // "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "ANILIST"
   externalId     String?
   externalUrl    String? // direct link to the source's page for this item
 

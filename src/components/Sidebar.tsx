@@ -75,7 +75,7 @@ export default function Sidebar() {
                 : 'opacity-0 scale-75 pointer-events-none'
             }`}
           >
-            <PanelLeftOpen size={20} className="text-ink-soft" />
+            <PanelLeftOpen size={18} className="text-ink-soft" />
           </button>
         </div>
         
@@ -92,7 +92,7 @@ export default function Sidebar() {
             onClick={toggle}
             className="w-8 h-8 rounded-lg border border-base-border bg-base-surface/80 shadow-sm flex items-center justify-center transition-all duration-300 hover:bg-base-raised hover:shadow-md hover:scale-105 active:scale-95"
           >
-            <PanelLeftClose size={20} className="text-ink-soft" />
+            <PanelLeftClose size={18} className="text-ink-soft" />
           </button>
         )}
       </div>
@@ -201,7 +201,7 @@ function NavItem({
       {active && collapsed && (
         <span className="absolute left-0 top-1/2 -translate-y-1/2 w-0.5 h-6 rounded-full bg-accent" />
       )}
-      <Icon size={20} />
+      <Icon size={16} />
       {!collapsed && label}
       {collapsed && <Tooltip label={label} />}
     </Link>

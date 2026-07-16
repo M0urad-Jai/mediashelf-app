@@ -1,5 +1,5 @@
 export type ExternalResult = {
-  externalSource: "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "JIKAN";
+  externalSource: "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "ANILIST";
   externalId: string;
   title: string;
   creator: string | null;
