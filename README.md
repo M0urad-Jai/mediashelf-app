@@ -1,119 +1,195 @@
-# MediaShelf
+# MediaShelf (Achriom-style)
 
-A self-hosted library tracker for books, movies, albums, shows, and anime —
-one shelf, five drawers. Real accounts, real password security, and
-search-to-add against free metadata APIs so you're not typing everything by
-hand. No AI features yet — built so a librarian-chat layer can be dropped on
-top without restructuring anything.
+A self-hosted library tracker for books, movies, albums, shows, and anime.
+Real accounts with password security, search-to-add against free metadata
+APIs, per-item detail pages, collections, and a statistics dashboard — all
+in a dark, cover-art-forward UI. No AI features yet — built so a librarian
+chat layer can be dropped on top without restructuring anything.
 
 ## Stack
 
 - **Next.js 14** (App Router, TypeScript)
 - **NextAuth** (credentials provider, JWT sessions, bcrypt password hashing)
 - **Prisma** ORM + **PostgreSQL**
-- **Tailwind CSS** — dark, cover-art-forward design system
+- **Tailwind CSS** — dark/light design system, `lucide-react` icons
+- **Recharts** — statistics page charts
 - External metadata: **Open Library** (books), **TMDB** (movies/shows),
   **MusicBrainz** + Cover Art Archive (albums), **AniList** (anime)
 
 ## Getting started
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Start Postgres locally (or point DATABASE_URL at your own instance)
-docker compose up -d
-
-# 3. Configure environment
+docker compose up -d          # local Postgres
 cp .env.example .env
-# then edit .env:
-#  - generate NEXTAUTH_SECRET:  openssl rand -base64 32
-#  - optionally add TMDB_API_KEY (free, see below) for movie/show search
-
-# 4. Create the schema
+# edit .env:
+#  - NEXTAUTH_SECRET: openssl rand -base64 32
+#  - ENCRYPTION_KEY: openssl rand -base64 32
+#  - BLIND_INDEX_KEY: openssl rand -base64 32
+#  - TMDB_API_KEY: optional but needed for movie/show search (see below)
 npm run db:push
-
-# 5. (Optional) seed a demo account + sample items
-npm run db:seed
-# logs in as you@example.com / password123
-
-# 6. Run it
+npm run db:seed               # optional — logs in as you@example.com / password123
 npm run dev
 ```
 
-Visit `http://localhost:3000` — you'll land on `/login`. Register a new
-account or use the seeded demo credentials above.
+Visit `http://localhost:3000` — you'll land on `/login`.
 
 ### Getting a TMDB API key (for movie/show search)
 
-Books, albums, and anime search work out of the box with no key. Movies and
-shows use TMDB, which requires a free key:
-
+Books, albums, and anime search work with no key. Movies/shows need TMDB:
 1. Create an account at https://www.themoviedb.org
-2. Go to Settings → API → request a key (choose "Developer", any use case)
-3. Copy the **API Key (v3 auth)** value into `TMDB_API_KEY` in `.env`
+2. Settings → API → request a key ("Developer", any use case)
+3. Copy the **API Key (v3 auth)** into `TMDB_API_KEY` in `.env`
 
-Without it, movie/show search returns no results — you can still add items
-manually (there's a tab for that in the add dialog).
+Without it, movie/show search returns nothing — use the "Enter manually" tab instead.
+
+## Personal data encryption
+
+Email, display name, and item notes are encrypted at rest with
+AES-256-GCM (`src/lib/crypto.ts`) — a database dump alone doesn't reveal
+them. Email uses a separate deterministic HMAC ("blind index") so login
+can look a user up without decrypting the whole table, and without
+storing the email in a directly reversible form as the lookup key itself.
+
+**Honest scope of what this protects against:** a leak of the database
+alone (a stolen backup, a misconfigured read replica, an overly-permissive
+DB credential). It does **not** protect against someone who compromises
+the running application server itself — the encryption key lives in that
+server's environment, so a full app-server compromise can decrypt data
+the same way the app does. That's an inherent limit of any server-side
+encryption-at-rest scheme, not a gap specific to this implementation;
+protecting against a full app compromise would need client-side/per-user
+keys, which is a materially different (and more complex) architecture.
+
+Passwords are **not** encrypted — they're bcrypt-*hashed*, which is
+one-way. That's intentionally stronger than encryption for passwords
+specifically, since even the app itself can never recover the original.
+
+**If you lose `ENCRYPTION_KEY`, encrypted data is permanently
+unrecoverable** — there's no backdoor. Store it somewhere durable (a
+password manager, a secrets vault), not just in a local `.env` file.
+
+## Account
+
+The profile avatar (top right, and bottom of the sidebar) opens a small
+menu with Profile / Settings / Sign out. Settings → Account includes full
+account deletion (password-confirmed, cascades to every item/collection/
+note you own, no recovery window) — standard for a consumer product
+handling personal data.
+
+## What's in the app
+
+- **Auth & security**: `/login`, `/register`, password change with session
+  invalidation across devices (`/settings` → Security).
+- **Dashboard** (`/`): greeting, per-type counts, "Continue" section for
+  in-progress items, recent activity feed.
+- **Library** (`/library`, `/library/[type]`): grid/list toggle, filter by
+  status, search, sort. Add dialog searches external metadata sources live
+  and lets you review/edit fields before saving (or enter manually).
+- **Item detail** (`/library/[type]/[id]`): cover, synopsis, inline
+  status/rating/progress editing, tabs for Overview / Notes / History /
+  Metadata, and a "Find it" button that links to where you'd actually
+  watch/read/listen (or the source page, if it came from search).
+- **Global search** (`/search`): searches your existing library and all
+  five external sources at once, grouped by type.
+- **Collections** (`/collections`): custom named lists you add existing
+  library items to.
+- **Statistics** (`/statistics`): items by type/status, ratings
+  distribution, top genres, completions by year, via Recharts.
+- **Profile** (`/profile`) and **Settings** (`/settings`: General /
+  Appearance / Notifications / Account / Security).
+- **Appearance**: dark (default) / light toggle, persisted in
+  `localStorage`.
 
 ## How it's organized
 
 ```
-prisma/schema.prisma            User (auth) + MediaItem (discriminated by `type`)
+prisma/schema.prisma            User, MediaItem, Collection, CollectionItem
+src/lib/crypto.ts               AES-256-GCM field encryption + blind index
+src/lib/serialize.ts            Decrypts personal fields before API responses
 src/lib/auth-options.ts         NextAuth config (credentials + JWT)
 src/lib/auth.ts                 getCurrentUserId() — reads the session
 src/lib/requireUser.ts          401 helper used by every API route
 src/middleware.ts               Protects all pages except /login, /register
 src/lib/providers/              One file per metadata source + a dispatcher
 src/lib/findLinks.ts            Builds the "Find it" button target per item
-src/app/api/items/              CRUD (list+filter+search, create, update, delete)
+src/components/ProfileMenu.tsx  Avatar dropdown: Profile / Settings / Sign out
+src/app/api/items/              CRUD for media items (notes encrypted)
+src/app/api/collections/        CRUD for collections + add/remove items
 src/app/api/search/external/    Metadata search used by the add-item dialog
-src/app/api/register/           Account creation
-src/app/api/account/password/   Password change (rotates a security stamp,
-                                 invalidating sessions on every other device)
-src/app/login, /register        Auth pages
-src/app/account/                Change password, session security info
-src/app/page.tsx                Dashboard
-src/app/library/[type]/         Poster grid, filter/sort/search, add dialog
-src/app/library/[type]/[id]/    Item detail page — the "click through" view
+src/app/api/stats/              Dashboard + statistics aggregates
+src/app/api/profile/            Display name get/update (encrypted)
+src/app/api/account/            Account deletion
+src/app/api/register, /api/account/password   Auth + password change
+src/components/                 Sidebar, Header, ItemCard, AddItemModal, etc.
 ```
+
+## Item detail page
+
+Redesigned around a single centered column (content isn't pinned to the
+left edge of the remaining space — it's centered within it, like this
+chat's message column):
+
+1. **Header** — cover thumbnail, title, director/creator · year · runtime, genre tags.
+2. **Plot synopsis.**
+3. **Where to Watch** — for movies/shows added via TMDB search, this is
+   *real* streaming/rent/buy availability, fetched live from TMDB's
+   `watch/providers` endpoint (itself sourced from JustWatch — hence the
+   "Data by JustWatch" credit and the link to JustWatch's page for that
+   title, both shown as required by TMDB's terms). For anything else
+   (manual entries, books/albums/anime), this falls back to the generic
+   "find it" search link.
+4. **Interaction panel** — Watch Status, Cast (fetched live from TMDB
+   credits, movies/shows only), Rating, a three-way Queue control
+   (Someday / Normal / Next), and a Notes field.
+5. **More details** (collapsed by default) — progress tracking, source,
+   dates, delete. Still there, just not competing for attention with the
+   panel above.
+
+Runtime and the full genre list (search only returns one genre) are
+fetched once, when you select a movie/show from search results — one
+extra API call at add-time, not per row in the results list.
+
+## Collapsible sidebar
+
+Toggle at the bottom of the sidebar, state persisted in `localStorage`.
+Collapsed, it's icon-only; hovering an icon shows its label in a tooltip.
 
 ## Adding a new media type
 
-1. Add the value to the `MediaType` enum in `prisma/schema.prisma`, run
-   `npm run db:push`.
-2. Add one entry to `MEDIA_CONFIG` in `src/lib/mediaConfig.ts`.
+1. Add the value to `MediaType` in `prisma/schema.prisma`, run `npm run db:push`.
+2. Add an entry to `MEDIA_CONFIG` in `src/lib/mediaConfig.ts`.
 3. Add a provider in `src/lib/providers/` and wire it into
-   `src/lib/providers/index.ts`'s `searchExternal()` switch.
+   `src/lib/providers/index.ts`.
 
-Nothing else needs to change — the list page, cards, detail page, and add
-dialog all read from that config and the shared `ExternalResult` shape.
+## Notes on scope and what's intentionally left simple
 
-## Notes on the metadata providers
-
-- **Open Library**: no key, no rate-limit headaches for personal use.
-- **TMDB**: needs `TMDB_API_KEY`. Search results don't include
-  director/creator credits (that's a separate `/credits` call per title) —
-  those fields come back empty and are yours to fill in on the item page.
-- **MusicBrainz**: no key, but sends a descriptive `User-Agent` as their
-  etiquette guidelines ask — edit the contact string in
-  `src/lib/providers/musicbrainz.ts` if you deploy this for real use.
-  Cover art comes from the Cover Art Archive and isn't guaranteed to exist
-  for every release — missing covers just render as a blank cover slot.
-- **AniList**: no key, GraphQL API.
-
-There's no official public JustWatch API, so the "Find it" button for
-manually-added movies/shows links to a JustWatch search instead of a direct
-title page — same idea for the other media types' fallback links.
-
-## Extension points left on purpose
-
-- **AI layer**: `src/app/api/stats/route.ts` is a separate aggregate
-  endpoint from `/api/items` on purpose — a future chat endpoint can reuse
-  both directly for grounding answers in the user's actual library.
-- **Imports (Goodreads/Letterboxd/Trakt/etc.)**: each is a parser that maps
-  an export format onto `MediaItem` fields and POSTs to `/api/items` — the
-  shared shape across media types is designed to make that mapping simple.
-- **Multi-device session revocation**: currently all-or-nothing via the
-  password-change security stamp. A `Session` table + database sessions
-  strategy would allow revoking individual devices if that's ever needed.
+- **Games/manga aren't tracked media types.** The underlying schema only
+  covers books, movies, albums, shows, and anime — adding more types is
+  the one-file change described above, it just wasn't done automatically
+  since it means picking real metadata sources for each.
+- **History tab** shows stored timestamps (added/started/finished/updated),
+  not a full change-by-change audit log. A proper history would need an
+  `ItemEvent` table logging every status/rating change — a reasonable
+  future addition, not implemented here.
+- **Notifications** is a visual placeholder — there's no notification
+  system (no scheduled jobs, no release-tracking) behind it yet.
+- **"Remember me"** on login is currently cosmetic — NextAuth's JWT
+  session lifetime is fixed in `auth-options.ts` rather than varied per
+  login. Real support would mean issuing a shorter- or longer-lived token
+  based on that checkbox.
+- **TMDB search results don't include director/creator credits** — that's
+  a separate `/credits` call per title, so those fields come back empty
+  and are yours to fill in on the review step or item page.
+- **No official public JustWatch API for direct lookups** — the "Find it"
+  fallback link (for manually-added items, or media types without a
+  watch-providers integration) goes to a JustWatch search rather than a
+  direct title page. Movies/shows added via TMDB search get real
+  provider data instead, as described above.
+- **Watch-provider region is hardcoded to "US"** (`src/lib/providers/tmdb.ts`)
+  — TMDB's watch/providers data is region-specific, and there's no user
+  setting yet to change it. Making it configurable is a small addition
+  (read from a user preference instead of a fixed default).
+- This UI was built from a written design spec, not a verified visual
+  reference of Achriom itself — treat it as "in that direction," not a
+  pixel-for-pixel match.

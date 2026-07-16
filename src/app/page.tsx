@@ -3,101 +3,172 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { MediaItem, MediaType } from "@prisma/client";
+import { MediaItem, MediaType, ItemStatus } from "@prisma/client";
+import { BookOpen, Film, Disc3, Tv, Sparkles, Star, CheckCircle2 } from "lucide-react";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
-import StatusStamp from "@/components/StatusStamp";
 import RatingStars from "@/components/RatingStars";
+import { useSession } from "next-auth/react";
 
-type Stats = {
+type StatsResponse = {
   byType: Record<MediaType, number>;
+  byStatus: Record<ItemStatus, number>;
   total: number;
   recent: MediaItem[];
+  continueItems: MediaItem[];
+  inProgressPerType: Record<MediaType, number>;
+  averageRating: number | null;
 };
 
+const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles };
+
 export default function DashboardPage() {
-  const [stats, setStats] = useState<Stats | null>(null);
+  const { data: session } = useSession();
+  const [stats, setStats] = useState<StatsResponse | null>(null);
 
   useEffect(() => {
-    fetch("/api/stats")
-      .then((r) => r.json())
-      .then(setStats);
+    fetch("/api/stats").then((r) => r.json()).then(setStats);
   }, []);
 
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const firstName = session?.user?.name?.split(" ")[0] || session?.user?.email?.split("@")[0];
+
+  const inProgressLine = stats
+    ? MEDIA_TYPES.map((t) => ({ type: t, count: stats.inProgressPerType[t] }))
+        .filter((r) => r.count > 0)
+        .map((r) => `${verbFor(r.type)} ${r.count} ${r.count === 1 ? MEDIA_CONFIG[r.type].labelSingular.toLowerCase() : MEDIA_CONFIG[r.type].label.toLowerCase()}`)
+    : [];
+
   return (
-    <div className="px-8 py-8 max-w-6xl">
+    <div className="px-6 md:px-8 py-8 max-w-6xl mx-auto">
       <header className="mb-8">
-        <div className="font-mono text-[10px] tracking-widest text-ink-faint">
-          {new Date().toLocaleDateString(undefined, {
-            weekday: "long",
-            month: "long",
-            day: "numeric",
-          })}
-        </div>
-        <h1 className="font-display text-4xl font-semibold mt-1">
-          Your shelf, at a glance.
+        <h1 className="font-display text-3xl font-semibold">
+          {greeting}{firstName ? `, ${firstName}` : ""}.
         </h1>
-        <p className="text-ink-soft text-sm mt-2 max-w-lg">
-          {stats
-            ? `${stats.total} item${stats.total === 1 ? "" : "s"} across ${MEDIA_TYPES.length} media types.`
-            : "Loading your library…"}
-        </p>
+        {stats && (
+          <p className="text-ink-soft text-sm mt-2">
+            {inProgressLine.length > 0
+              ? `You're currently ${inProgressLine.join(", ")}.`
+              : "Nothing in progress right now — pick something up from your library."}
+          </p>
+        )}
       </header>
 
-      <section className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-10">
-        {MEDIA_TYPES.map((type) => {
-          const cfg = MEDIA_CONFIG[type];
-          const count = stats?.byType[type] ?? null;
-          return (
-            <Link
-              key={type}
-              href={`/library/${cfg.slug}`}
-              className="surface-card rounded-card p-4 flex flex-col gap-3 hover:border-accent-dim transition-colors"
-            >
-              <div className="font-display text-3xl font-semibold leading-none">
-                {count ?? "—"}
-              </div>
-              <div className="text-sm text-ink-soft">{cfg.label}</div>
-            </Link>
-          );
-        })}
+      {/* Quick stats */}
+      <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-10">
+        {stats &&
+          MEDIA_TYPES.map((type) => {
+            const Icon = MEDIA_ICONS[type];
+            const cfg = MEDIA_CONFIG[type];
+            return (
+              <Link
+                key={type}
+                href={`/library/${cfg.slug}`}
+                className="surface-card rounded-card p-4 flex flex-col gap-3 hover:border-accent-dim transition-colors duration-200"
+              >
+                <Icon size={16} className="text-accent-bright" />
+                <div>
+                  <div className="font-display text-2xl font-semibold leading-none">
+                    {stats.byType[type]}
+                  </div>
+                  <div className="text-xs text-ink-faint mt-1">{cfg.label}</div>
+                </div>
+              </Link>
+            );
+          })}
+        <div className="surface-card rounded-card p-4 flex flex-col gap-3">
+          <Star size={16} className="text-gold" />
+          <div>
+            <div className="font-display text-2xl font-semibold leading-none">
+              {stats?.averageRating ?? "—"}
+            </div>
+            <div className="text-xs text-ink-faint mt-1">Avg rating</div>
+          </div>
+        </div>
       </section>
 
+      {/* Continue sections */}
+      {stats && stats.continueItems.length > 0 && (
+        <section className="mb-10">
+          <h2 className="font-display text-lg font-semibold mb-3">Continue</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {stats.continueItems.map((item) => {
+              const cfg = MEDIA_CONFIG[item.type];
+              const pct =
+                item.progress != null && item.totalUnits
+                  ? Math.min(100, (item.progress / item.totalUnits) * 100)
+                  : null;
+              return (
+                <Link
+                  key={item.id}
+                  href={`/library/${cfg.slug}/${item.id}`}
+                  className="surface-card rounded-card p-3 flex gap-3 hover:border-accent-dim transition-colors duration-200"
+                >
+                  <div className="w-14 h-20 shrink-0 rounded-lg overflow-hidden bg-base-raised relative">
+                    {item.coverUrl ? (
+                      <Image src={item.coverUrl} alt="" fill className="object-cover" unoptimized />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-ink-faint text-lg font-display">
+                        {cfg.drawerCode}
+                      </div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 flex flex-col justify-center gap-1.5">
+                    <div className="text-[11px] text-ink-faint">{cfg.label}</div>
+                    <div className="text-sm font-medium truncate">{item.title}</div>
+                    {pct != null ? (
+                      <>
+                        <div className="h-1.5 bg-base-raised rounded-full overflow-hidden">
+                          <div className="h-full bg-accent progress-fill" style={{ width: `${pct}%` }} />
+                        </div>
+                        <div className="text-[11px] text-ink-faint">
+                          {item.progress}/{item.totalUnits} {cfg.unitLabel}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="text-[11px] text-accent-bright">Resume</span>
+                    )}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Recent activity */}
       <section>
-        <div className="font-mono text-[10px] tracking-widest text-ink-faint mb-3">
-          RECENT ACTIVITY
-        </div>
+        <h2 className="font-display text-lg font-semibold mb-3">Recent Activity</h2>
         {!stats ? (
           <p className="text-ink-faint text-sm">Loading…</p>
         ) : stats.recent.length === 0 ? (
           <p className="text-ink-faint text-sm">
-            Nothing catalogued yet — pick a drawer on the left and search for your first item.
+            Nothing catalogued yet — use the + button to add your first item.
           </p>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-4">
+          <div className="flex flex-col gap-1">
             {stats.recent.map((item) => {
               const cfg = MEDIA_CONFIG[item.type];
               return (
                 <Link
                   key={item.id}
                   href={`/library/${cfg.slug}/${item.id}`}
-                  className="poster-card flex flex-col"
+                  className="flex items-center gap-3 py-2.5 px-2 -mx-2 rounded-lg hover:bg-base-raised transition-colors duration-200"
                 >
-                  <div className="relative aspect-[2/3] bg-base-raised">
-                    {item.coverUrl ? (
-                      <Image src={item.coverUrl} alt="" fill className="object-cover" unoptimized />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <span className="font-display text-2xl text-ink-faint">{cfg.drawerCode}</span>
-                      </div>
-                    )}
-                    <div className="absolute top-1.5 right-1.5">
-                      <StatusStamp status={item.status} />
-                    </div>
-                  </div>
-                  <div className="p-2">
-                    <div className="text-xs font-medium truncate">{item.title}</div>
-                    <RatingStars value={item.rating} />
-                  </div>
+                  {item.status === "COMPLETED" ? (
+                    <CheckCircle2 size={15} className="text-success shrink-0" />
+                  ) : (
+                    <span className="w-[15px] h-[15px] rounded-full border border-base-border shrink-0" />
+                  )}
+                  <span className="text-xs text-ink-faint w-16 shrink-0">{cfg.label}</span>
+                  <span className="text-sm truncate flex-1">{item.title}</span>
+                  <RatingStars value={item.rating} />
+                  <span className="text-[11px] text-ink-faint w-20 text-right shrink-0">
+                    {new Date(item.updatedAt).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </span>
                 </Link>
               );
             })}
@@ -106,4 +177,14 @@ export default function DashboardPage() {
       </section>
     </div>
   );
+}
+
+function verbFor(type: MediaType) {
+  switch (type) {
+    case "BOOK": return "reading";
+    case "MOVIE": return "watching";
+    case "SHOW": return "watching";
+    case "ANIME": return "watching";
+    case "ALBUM": return "listening to";
+  }
 }

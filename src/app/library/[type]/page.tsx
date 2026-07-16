@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, notFound } from "next/navigation";
 import { MediaItem, ItemStatus } from "@prisma/client";
+import { LayoutGrid, List } from "lucide-react";
 import { MEDIA_CONFIG, slugToMediaType, STATUSES, STATUS_CONFIG } from "@/lib/mediaConfig";
 import ItemCard from "@/components/ItemCard";
 import AddItemModal from "@/components/AddItemModal";
@@ -16,6 +17,7 @@ export default function LibraryTypePage() {
   const [statusFilter, setStatusFilter] = useState<ItemStatus | "ALL">("ALL");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("-updatedAt");
+  const [view, setView] = useState<"grid" | "list">("grid");
   const [addOpen, setAddOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -36,12 +38,10 @@ export default function LibraryTypePage() {
   const cfg = MEDIA_CONFIG[type];
 
   return (
-    <div className="px-8 py-8 max-w-6xl">
+    <div className="px-6 md:px-8 py-8 max-w-6xl mx-auto">
       <header className="flex items-start justify-between gap-4 mb-6 flex-wrap">
         <div>
-          <div className="font-mono text-[10px] tracking-widest text-ink-faint">
-            LIBRARY
-          </div>
+          <div className="font-mono text-[10px] tracking-widest text-ink-faint">LIBRARY</div>
           <h1 className="font-display text-3xl font-semibold mt-1">{cfg.label}</h1>
         </div>
         <button onClick={() => setAddOpen(true)} className="btn-primary">
@@ -75,16 +75,38 @@ export default function LibraryTypePage() {
           <option value="-rating">Highest rated</option>
           <option value="-year">Newest release</option>
         </select>
+        <div className="flex border border-base-border rounded-lg overflow-hidden ml-auto">
+          <button
+            onClick={() => setView("grid")}
+            className={`p-2 ${view === "grid" ? "bg-accent-soft text-accent-bright" : "text-ink-faint hover:bg-base-raised"}`}
+            aria-label="Grid view"
+          >
+            <LayoutGrid size={16} />
+          </button>
+          <button
+            onClick={() => setView("list")}
+            className={`p-2 ${view === "list" ? "bg-accent-soft text-accent-bright" : "text-ink-faint hover:bg-base-raised"}`}
+            aria-label="List view"
+          >
+            <List size={16} />
+          </button>
+        </div>
       </div>
 
       {items === null ? (
-        <p className="text-ink-faint text-sm">Loading…</p>
+        <SkeletonGrid />
       ) : items.length === 0 ? (
         <EmptyState label={cfg.label} onAdd={() => setAddOpen(true)} />
-      ) : (
+      ) : view === "grid" ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {items.map((item) => (
-            <ItemCard key={item.id} item={item} />
+            <ItemCard key={item.id} item={item} onDeleted={load} />
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col divide-y divide-base-border">
+          {items.map((item) => (
+            <ItemCard key={item.id} item={item} view="list" onDeleted={load} />
           ))}
         </div>
       )}
@@ -99,6 +121,20 @@ export default function LibraryTypePage() {
           }}
         />
       )}
+    </div>
+  );
+}
+
+function SkeletonGrid() {
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+      {Array.from({ length: 10 }).map((_, i) => (
+        <div key={i} className="flex flex-col gap-2">
+          <div className="skeleton aspect-[2/3]" />
+          <div className="skeleton h-3 w-3/4" />
+          <div className="skeleton h-3 w-1/2" />
+        </div>
+      ))}
     </div>
   );
 }

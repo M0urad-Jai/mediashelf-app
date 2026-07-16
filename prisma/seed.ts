@@ -1,11 +1,12 @@
+import "dotenv/config";
 import { PrismaClient, MediaType, ItemStatus } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { blindIndex, encryptField, encryptNullable } from "../src/lib/crypto";
 
 const prisma = new PrismaClient();
 
 // Log in with these after seeding: you@example.com / password123
 const DEFAULT_USER = {
-  id: "default-user",
   email: "you@example.com",
   name: "You",
   password: "password123",
@@ -13,13 +14,15 @@ const DEFAULT_USER = {
 
 async function main() {
   const passwordHash = await bcrypt.hash(DEFAULT_USER.password, 12);
+  const emailHash = blindIndex(DEFAULT_USER.email);
+
   const user = await prisma.user.upsert({
-    where: { id: DEFAULT_USER.id },
+    where: { emailHash },
     update: {},
     create: {
-      id: DEFAULT_USER.id,
-      email: DEFAULT_USER.email,
-      name: DEFAULT_USER.name,
+      email: encryptField(DEFAULT_USER.email),
+      emailHash,
+      name: encryptNullable(DEFAULT_USER.name),
       passwordHash,
     },
   });
@@ -33,7 +36,7 @@ async function main() {
       genre: "Literary Fiction",
       status: ItemStatus.COMPLETED,
       rating: 5,
-      notes: "The restraint is the whole point. Reread the ending twice.",
+      notes: encryptNullable("The restraint is the whole point. Reread the ending twice."),
       progress: 245,
       totalUnits: 245,
       finishedAt: new Date("2026-03-02"),
@@ -46,7 +49,7 @@ async function main() {
       genre: "Sci-Fi",
       status: ItemStatus.COMPLETED,
       rating: 4.5,
-      notes: "Docking sequence score still gets me.",
+      notes: encryptNullable("Docking sequence score still gets me."),
       finishedAt: new Date("2026-01-14"),
     },
     {
@@ -82,7 +85,7 @@ async function main() {
       rating: 3,
       progress: 45,
       totalUnits: 138,
-      notes: "Fell off after the license exam arc, might come back.",
+      notes: encryptNullable("Fell off after the license exam arc, might come back."),
     },
     {
       type: MediaType.BOOK,
@@ -98,7 +101,7 @@ async function main() {
     await prisma.mediaItem.create({ data: { ...item, userId: user.id } });
   }
 
-  console.log(`Seeded ${items.length} items for ${user.email}`);
+  console.log(`Seeded ${items.length} items for ${DEFAULT_USER.email}`);
   console.log(`Log in with: ${DEFAULT_USER.email} / ${DEFAULT_USER.password}`);
 }
 

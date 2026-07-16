@@ -1,53 +1,56 @@
 import type { Config } from "tailwindcss";
 
-// Design tokens — dark, cover-art-forward "personal media library" direction.
-// Modeled on the genre conventions Achriom's own description implies
-// (poster/cover grids, taste-driven, AI-assistant feel) rather than a
-// pixel copy, since no verified visual reference was available.
+// Design tokens matched to the Achriom-style spec (dark, Notion/Spotify/
+// Letterboxd influenced). Light mode inverts surfaces, keeps accents.
 const config: Config = {
+  darkMode: "class",
   content: ["./src/**/*.{js,ts,jsx,tsx,mdx}"],
   theme: {
     extend: {
       colors: {
         base: {
-          DEFAULT: "#0C0C10",
-          surface: "#16161D",
-          raised: "#1D1D26",
-          border: "#2A2A35",
+          DEFAULT: "#0F1117",
+          surface: "#171A22",
+          raised: "#20242D",
+          border: "#2A2E3A",
         },
         ink: {
-          DEFAULT: "#EDEDF2",
-          soft: "#B4B4C2",
-          faint: "#7A7A8C",
+          DEFAULT: "#F5F6FA",
+          soft: "#B7BAC6",
+          faint: "#7B7F8E",
         },
         accent: {
-          DEFAULT: "#6C5CE7",
-          bright: "#8577F5",
-          dim: "#4E3FC4",
-          soft: "rgba(108,92,231,0.14)",
+          DEFAULT: "#6D7CFF",
+          bright: "#8A96FF",
+          dim: "#4C58C4",
+          soft: "rgba(109,124,255,0.14)",
         },
-        gold: {
-          DEFAULT: "#E8B84B",
+        teal: {
+          DEFAULT: "#45D9B8",
+          soft: "rgba(69,217,184,0.14)",
         },
-        danger: {
-          DEFAULT: "#E5484D",
-          soft: "rgba(229,72,77,0.14)",
-        },
+        success: { DEFAULT: "#42D17A", soft: "rgba(66,209,122,0.14)" },
+        warning: { DEFAULT: "#F6B545", soft: "rgba(246,181,69,0.14)" },
+        danger: { DEFAULT: "#FF5D73", soft: "rgba(255,93,115,0.14)" },
+        gold: { DEFAULT: "#F6B545" },
       },
       fontFamily: {
-        display: ["var(--font-sora)", "sans-serif"],
+        display: ["var(--font-inter)", "sans-serif"],
         body: ["var(--font-inter)", "sans-serif"],
         mono: ["var(--font-mono)", "monospace"],
       },
       boxShadow: {
         card: "0 1px 0 rgba(0,0,0,0.2), 0 8px 24px rgba(0,0,0,0.35)",
-        glow: "0 0 0 1px rgba(108,92,231,0.4), 0 8px 24px rgba(108,92,231,0.15)",
+        glow: "0 0 0 1px rgba(109,124,255,0.4), 0 8px 24px rgba(109,124,255,0.15)",
       },
       borderRadius: {
-        card: "10px",
+        card: "14px",
       },
       backgroundImage: {
-        "accent-gradient": "linear-gradient(135deg, #6C5CE7 0%, #5B8DEF 100%)",
+        "accent-gradient": "linear-gradient(135deg, #6D7CFF 0%, #45D9B8 100%)",
+      },
+      transitionDuration: {
+        200: "200ms",
       },
     },
   },

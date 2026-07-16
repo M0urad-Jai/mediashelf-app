@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { validatePassword } from "@/lib/auth";
+import { blindIndex, encryptField, encryptNullable } from "@/lib/crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: passwordError }, { status: 400 });
   }
 
-  const existing = await prisma.user.findUnique({ where: { email } });
+  const emailHash = blindIndex(email);
+  const existing = await prisma.user.findUnique({ where: { emailHash } });
   if (existing) {
     return NextResponse.json(
       { error: "An account with that email already exists." },
@@ -28,7 +30,14 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.user.create({ data: { email, name, passwordHash } });
+  await prisma.user.create({
+    data: {
+      email: encryptField(email),
+      emailHash,
+      name: encryptNullable(name),
+      passwordHash,
+    },
+  });
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }

@@ -1,19 +1,13 @@
 import type { Metadata } from "next";
-import { Sora, Inter, IBM_Plex_Mono } from "next/font/google";
+import { Inter, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 import Providers from "@/components/Providers";
 import AppShell from "@/components/AppShell";
 
-const sora = Sora({
-  subsets: ["latin"],
-  variable: "--font-sora",
-  weight: ["500", "600", "700"],
-});
-
 const inter = Inter({
   subsets: ["latin"],
   variable: "--font-inter",
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const plexMono = IBM_Plex_Mono({
@@ -23,7 +17,7 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MediaShelf — your library, in one place",
+  title: "Shelved — track everything you read, watch, and listen to",
   description: "Books, movies, albums, shows, and anime — one shelf.",
 };
 
@@ -34,9 +28,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body
-        className={`${sora.variable} ${inter.variable} ${plexMono.variable} font-body text-ink antialiased`}
-      >
+      <body className={`${inter.variable} ${plexMono.variable} font-body text-ink antialiased bg-base`}>
         <Providers>
           <AppShell>{children}</AppShell>
         </Providers>

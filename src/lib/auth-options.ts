@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { blindIndex, decryptField, decryptNullable } from "@/lib/crypto";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
@@ -18,8 +19,10 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
 
+        // Email is encrypted at rest, so we look up by its blind index
+        // (a keyed HMAC) rather than the ciphertext itself.
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email.toLowerCase().trim() },
+          where: { emailHash: blindIndex(credentials.email) },
         });
         if (!user) return null;
 
@@ -28,8 +31,8 @@ export const authOptions: NextAuthOptions = {
 
         return {
           id: user.id,
-          email: user.email,
-          name: user.name ?? undefined,
+          email: decryptField(user.email),
+          name: decryptNullable(user.name) ?? undefined,
           securityStamp: user.securityStamp,
         } as never;
       },
@@ -38,8 +41,11 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user }) {
       if (user) {
-        token.id = (user as { id: string }).id;
-        token.securityStamp = (user as { securityStamp: string }).securityStamp;
+        const u = user as { id: string; email: string; name?: string; securityStamp: string };
+        token.id = u.id;
+        token.email = u.email;
+        token.name = u.name;
+        token.securityStamp = u.securityStamp;
       }
       // If the password changed since this token was issued, the stamp on
       // record will differ — invalidate the session by forcing a re-check.
@@ -57,6 +63,8 @@ export const authOptions: NextAuthOptions = {
     async session({ session, token }) {
       if (token?.id) {
         session.user.id = token.id as string;
+        session.user.email = (token.email as string) ?? session.user.email;
+        session.user.name = (token.name as string) ?? null;
       } else {
         // securityStamp mismatch upstream cleared the token — signal an
         // invalid session so the client redirects to /login.

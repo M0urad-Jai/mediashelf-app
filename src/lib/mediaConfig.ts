@@ -1,4 +1,4 @@
-import { MediaType, ItemStatus } from "@prisma/client";
+import { MediaType, ItemStatus, QueuePriority } from "@prisma/client";
 
 // Everything the UI needs to know to render each media type consistently.
 // Add a new media type by adding one entry here + one enum value in
@@ -73,3 +73,10 @@ export const STATUS_CONFIG: Record<
 };
 
 export const STATUSES = Object.keys(STATUS_CONFIG) as ItemStatus[];
+
+export const QUEUE_CONFIG: Record<QueuePriority, { label: string }> = {
+  SOMEDAY: { label: "Someday" },
+  NORMAL: { label: "Normal" },
+  NEXT: { label: "Next" },
+};
+export const QUEUE_PRIORITIES = Object.keys(QUEUE_CONFIG) as QueuePriority[];

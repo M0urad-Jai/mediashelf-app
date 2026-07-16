@@ -5,18 +5,32 @@
 html {
   color-scheme: dark;
 }
+html.light {
+  color-scheme: light;
+}
 
 body {
-  background-color: #0C0C10;
+  background-color: #0F1117;
   background-image:
-    radial-gradient(ellipse 900px 500px at 20% -10%, rgba(108,92,231,0.12), transparent),
-    radial-gradient(ellipse 700px 500px at 100% 0%, rgba(91,141,239,0.08), transparent);
+    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(109,124,255,0.10), transparent),
+    radial-gradient(ellipse 700px 500px at 100% 0%, rgba(69,217,184,0.06), transparent);
   background-attachment: fixed;
 }
+html.light body {
+  background-color: #F7F8FB;
+  background-image:
+    radial-gradient(ellipse 900px 500px at 15% -10%, rgba(109,124,255,0.06), transparent),
+    radial-gradient(ellipse 700px 500px at 100% 0%, rgba(69,217,184,0.04), transparent);
+}
+html.light body { color: #171A22; }
+html.light .surface-card,
+html.light .poster-card { background: #FFFFFF; border-color: #E4E6ED; }
+html.light .input { background: #F1F2F6; border-color: #E4E6ED; color: #171A22; }
 
 .surface-card {
   background: theme("colors.base.surface");
   border: 1px solid theme("colors.base.border");
+  border-radius: theme("borderRadius.card");
 }
 
 .input {
@@ -27,13 +41,8 @@ body {
   font-size: 14px;
   color: theme("colors.ink.DEFAULT");
 }
-.input::placeholder {
-  color: theme("colors.ink.faint");
-}
-.input:focus {
-  outline: 2px solid theme("colors.accent.DEFAULT");
-  outline-offset: 1px;
-}
+.input::placeholder { color: theme("colors.ink.faint"); }
+.input:focus { outline: 2px solid theme("colors.accent.DEFAULT"); outline-offset: 1px; }
 
 .btn-primary {
   background: theme("colors.accent.DEFAULT");
@@ -42,27 +51,71 @@ body {
   padding: 9px 16px;
   font-size: 14px;
   font-weight: 500;
-  transition: background-color 120ms ease;
+  transition: background-color 200ms ease, transform 200ms ease;
 }
-.btn-primary:hover {
-  background: theme("colors.accent.bright");
-}
-.btn-primary:disabled {
-  opacity: 0.6;
-}
+.btn-primary:hover { background: theme("colors.accent.bright"); }
+.btn-primary:active { transform: scale(0.98); }
+.btn-primary:disabled { opacity: 0.6; }
 
-/* Cover-forward poster card used in library grids */
+.btn-secondary {
+  background: theme("colors.base.raised");
+  border: 1px solid theme("colors.base.border");
+  color: theme("colors.ink.DEFAULT");
+  border-radius: 8px;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 200ms ease;
+}
+.btn-secondary:hover { background: theme("colors.base.border"); }
+
+/* Cover-forward poster card */
 .poster-card {
   background: theme("colors.base.surface");
   border: 1px solid theme("colors.base.border");
   border-radius: theme("borderRadius.card");
   overflow: hidden;
-  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease;
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
 }
 .poster-card:hover {
   transform: translateY(-3px);
   box-shadow: theme("boxShadow.glow");
   border-color: theme("colors.accent.dim");
+}
+
+/* Sidebar nav hover: brighten + icon scale */
+.nav-item svg { transition: transform 200ms ease; }
+.nav-item:hover svg { transform: scale(1.05); }
+
+/* Page fade transition */
+.page-fade { animation: pageFade 200ms ease; }
+@keyframes pageFade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Skeleton loading placeholder */
+.skeleton {
+  background: linear-gradient(90deg, theme("colors.base.raised") 25%, theme("colors.base.border") 37%, theme("colors.base.raised") 63%);
+  background-size: 400% 100%;
+  animation: skeletonShine 1.4s ease infinite;
+  border-radius: 8px;
+}
+@keyframes skeletonShine {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+/* Progress bar fill transition */
+.progress-fill { transition: width 400ms ease; }
+
+/* Toast */
+.toast {
+  animation: toastIn 200ms ease;
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 :focus-visible {
@@ -71,8 +124,5 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.001ms !important;
-    transition-duration: 0.001ms !important;
-  }
+  * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }

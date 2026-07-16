@@ -28,21 +28,57 @@ enum ItemStatus {
   DNF // did not finish
 }
 
+enum QueuePriority {
+  SOMEDAY
+  NORMAL
+  NEXT
+}
+
 model User {
-  id           String      @id @default(cuid())
-  email        String      @unique
+  id           String       @id @default(cuid())
+  // Encrypted at rest (AES-256-GCM) — see src/lib/crypto.ts. Not unique
+  // itself since two encryptions of the same email produce different
+  // ciphertext; emailHash below is what enforces uniqueness and lookup.
+  email        String
+  emailHash    String       @unique
+  // Encrypted at rest, nullable
   name         String?
   passwordHash String
   // bumped on password change to invalidate any JWTs issued before it
-  securityStamp String     @default(cuid())
+  securityStamp String      @default(cuid())
   items        MediaItem[]
-  createdAt    DateTime    @default(now())
+  collections  Collection[]
+  createdAt    DateTime     @default(now())
+}
+
+model Collection {
+  id        String            @id @default(cuid())
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  items     CollectionItem[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([userId])
+}
+
+model CollectionItem {
+  id           String     @id @default(cuid())
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  mediaItemId  String
+  mediaItem    MediaItem  @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  addedAt      DateTime   @default(now())
+
+  @@unique([collectionId, mediaItemId])
 }
 
 model MediaItem {
   id     String    @id @default(cuid())
   userId String
   user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionItems CollectionItem[]
 
   type   MediaType
   title  String
@@ -52,6 +88,10 @@ model MediaItem {
   genre   String?
   coverUrl String?
   overview String? // synopsis/description pulled from the source API
+  genres   String? // comma-separated display tags, e.g. "Adventure, Fantasy, Action"
+  runtimeMinutes Int? // movies: total runtime; shows: per-episode runtime
+
+  notes   String? // encrypted at rest (AES-256-GCM) — see src/lib/crypto.ts
 
   // where the metadata came from, so the detail page can build the right
   // "find it" link (JustWatch for film/tv, Open Library for books, etc.)
@@ -60,10 +100,9 @@ model MediaItem {
   externalUrl    String? // direct link to the source's page for this item
 
   status  ItemStatus @default(PLANNED)
+  queuePriority QueuePriority @default(NORMAL)
   // half-star ratings: 0, 0.5, 1 ... 5
   rating  Float?
-
-  notes   String?
 
   // progress tracking (pages read / episodes watched / tracks heard)
   progress   Int?

@@ -56,3 +56,94 @@ async function tmdbSearch(kind: "movie" | "tv", query: string): Promise<External
 
 export const searchMovies = (query: string) => tmdbSearch("movie", query);
 export const searchShows = (query: string) => tmdbSearch("tv", query);
+
+export type MediaDetails = { runtimeMinutes: number | null; genres: string[] };
+
+// Search results only carry one genre id and no runtime — this is a
+// second lookup by TMDB id, called once when the user selects a search
+// result to add (not for every row in the results list).
+export async function getDetails(kind: "movie" | "tv", tmdbId: string): Promise<MediaDetails> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return { runtimeMinutes: null, genres: [] };
+
+  const res = await fetch(`https://api.themoviedb.org/3/${kind}/${tmdbId}?api_key=${apiKey}`, {
+    next: { revalidate: 86400 },
+  });
+  if (!res.ok) return { runtimeMinutes: null, genres: [] };
+  const data = await res.json();
+
+  const genres: string[] = (data.genres ?? []).map((g: { name: string }) => g.name);
+  const runtimeMinutes: number | null =
+    kind === "movie" ? data.runtime ?? null : data.episode_run_time?.[0] ?? null;
+
+  return { runtimeMinutes, genres };
+}
+
+export type CastMember = { name: string; character: string; profileUrl: string | null };
+export type WatchProvider = { name: string; logoUrl: string | null };
+export type WatchProviders = {
+  stream: WatchProvider[];
+  rentBuy: WatchProvider[];
+  link: string | null;
+};
+
+// Cast credits aren't included in TMDB's search results — this is a
+// separate lookup by the title's own TMDB id, used on the item detail
+// page rather than in search results (where it'd mean one extra API call
+// per result shown).
+export async function getCredits(
+  kind: "movie" | "tv",
+  tmdbId: string
+): Promise<CastMember[]> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return [];
+
+  const res = await fetch(
+    `https://api.themoviedb.org/3/${kind}/${tmdbId}/credits?api_key=${apiKey}`,
+    { next: { revalidate: 86400 } }
+  );
+  if (!res.ok) return [];
+  const data = await res.json();
+  const cast: { name: string; character: string; profile_path: string | null }[] = data.cast ?? [];
+
+  return cast.slice(0, 10).map((c) => ({
+    name: c.name,
+    character: c.character,
+    profileUrl: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
+  }));
+}
+
+// Watch-provider data (streaming/rent/buy availability) is sourced from
+// JustWatch via TMDB's API — TMDB's terms require crediting JustWatch and
+// linking to their page for the title, which is exactly what the UI does.
+export async function getWatchProviders(
+  kind: "movie" | "tv",
+  tmdbId: string,
+  region = "US"
+): Promise<WatchProviders> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return { stream: [], rentBuy: [], link: null };
+
+  const res = await fetch(
+    `https://api.themoviedb.org/3/${kind}/${tmdbId}/watch/providers?api_key=${apiKey}`,
+    { next: { revalidate: 3600 } }
+  );
+  if (!res.ok) return { stream: [], rentBuy: [], link: null };
+  const data = await res.json();
+  const regionData = data.results?.[region];
+  if (!regionData) return { stream: [], rentBuy: [], link: null };
+
+  const mapProvider = (p: { provider_name: string; logo_path: string | null }): WatchProvider => ({
+    name: p.provider_name,
+    logoUrl: p.logo_path ? `https://image.tmdb.org/t/p/w45${p.logo_path}` : null,
+  });
+
+  return {
+    stream: (regionData.flatrate ?? []).map(mapProvider),
+    rentBuy: [
+      ...(regionData.rent ?? []).map(mapProvider),
+      ...(regionData.buy ?? []).map(mapProvider),
+    ].filter((p, i, arr) => arr.findIndex((x) => x.name === p.name) === i), // de-dupe rent+buy overlap
+    link: regionData.link ?? null,
+  };
+}

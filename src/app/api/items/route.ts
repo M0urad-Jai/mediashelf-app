@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/requireUser";
 import { MediaType, ItemStatus, Prisma } from "@prisma/client";
+import { encryptNullable } from "@/lib/crypto";
+import { toPublicItem, toPublicItems } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,8 @@ export async function GET(req: NextRequest) {
   if (type) where.type = type;
   if (status) where.status = status;
   if (search) {
+    // Note: this only matches title/creator/genre — notes are encrypted
+    // at rest and can't be searched with a plain SQL `contains`.
     where.OR = [
       { title: { contains: search, mode: "insensitive" } },
       { creator: { contains: search, mode: "insensitive" } },
@@ -44,7 +48,7 @@ export async function GET(req: NextRequest) {
     : { updatedAt: "desc" };
 
   const items = await prisma.mediaItem.findMany({ where, orderBy });
-  return NextResponse.json({ items });
+  return NextResponse.json({ items: toPublicItems(items) });
 }
 
 // POST /api/items — create a new item
@@ -71,21 +75,24 @@ export async function POST(req: NextRequest) {
         creator: body.creator || null,
         year: body.year ? Number(body.year) : null,
         genre: body.genre || null,
+        genres: body.genres || null,
+        runtimeMinutes: body.runtimeMinutes != null ? Number(body.runtimeMinutes) : null,
         coverUrl: body.coverUrl || null,
         overview: body.overview || null,
         externalSource: body.externalSource || null,
         externalId: body.externalId || null,
         externalUrl: body.externalUrl || null,
         status: body.status || "PLANNED",
+        queuePriority: body.queuePriority || "NORMAL",
         rating: body.rating != null ? Number(body.rating) : null,
-        notes: body.notes || null,
+        notes: encryptNullable(body.notes),
         progress: body.progress != null ? Number(body.progress) : null,
         totalUnits: body.totalUnits != null ? Number(body.totalUnits) : null,
         startedAt: body.startedAt ? new Date(body.startedAt) : null,
         finishedAt: body.finishedAt ? new Date(body.finishedAt) : null,
       },
     });
-    return NextResponse.json({ item }, { status: 201 });
+    return NextResponse.json({ item: toPublicItem(item) }, { status: 201 });
   } catch (err) {
     console.error(err);
     return NextResponse.json(
