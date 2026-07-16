@@ -8,6 +8,7 @@ import { Plus, Trash2, X } from "lucide-react";
 import { MediaItem } from "@prisma/client";
 import { MEDIA_CONFIG } from "@/lib/mediaConfig";
 import { useToast } from "@/components/ToastProvider";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 type CollectionDetail = {
   id: string;
@@ -23,6 +24,8 @@ export default function CollectionDetailPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState("");
   const [pickerResults, setPickerResults] = useState<MediaItem[]>([]);
+
+  useEscapeKey(() => setPickerOpen(false), pickerOpen);
 
   const load = useCallback(async () => {
     const res = await fetch(`/api/collections/${params.id}`);

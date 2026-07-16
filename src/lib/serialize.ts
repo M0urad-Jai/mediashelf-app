@@ -16,12 +16,13 @@ export function toPublicItems<T extends MediaItem>(items: T[]): T[] {
 }
 
 export function toPublicUser(
-  user: Pick<User, "id" | "email" | "name" | "createdAt">
-): { id: string; email: string; name: string | null; createdAt: Date } {
+  user: Pick<User, "id" | "email" | "name" | "createdAt"> & Partial<Pick<User, "avatarUrl">>
+): { id: string; email: string; name: string | null; avatarUrl: string | null; createdAt: Date } {
   return {
     id: user.id,
     email: decryptField(user.email),
     name: decryptNullable(user.name),
+    avatarUrl: decryptNullable(user.avatarUrl ?? null),
     createdAt: user.createdAt,
   };
 }

@@ -1,52 +1,72 @@
 import { ExternalResult } from "./types";
 
-const QUERY = `
-query ($search: String) {
-  Page(perPage: 12) {
-    media(search: $search, type: ANIME) {
-      id
-      title { romaji english }
-      startDate { year }
-      genres
-      description(asHtml: false)
-      coverImage { medium }
-      studios(isMain: true) { nodes { name } }
-      siteUrl
-    }
-  }
-}`;
+// Jikan (https://jikan.moe) is an unofficial REST wrapper around the
+// MyAnimeList (MAL) database. It's free and needs no API key, but it is
+// rate-limited (~3 req/sec, ~60 req/min) and occasionally returns 429s
+// under load, so we retry once with a short backoff before giving up.
+const JIKAN_BASE = "https://api.jikan.moe/v4";
 
-type AniListMedia = {
-  id: number;
-  title: { romaji: string; english: string | null };
-  startDate: { year: number | null };
-  genres: string[];
-  description: string | null;
-  coverImage: { medium: string | null };
-  studios: { nodes: { name: string }[] };
-  siteUrl: string;
+type JikanAnime = {
+  mal_id: number;
+  title: string;
+  title_english: string | null;
+  synopsis: string | null;
+  year: number | null;
+  aired: { prop: { from: { year: number | null } } };
+  genres: { name: string }[];
+  studios: { name: string }[];
+  images: {
+    webp?: { large_image_url?: string; image_url?: string };
+    jpg?: { large_image_url?: string; image_url?: string };
+  };
+  url: string;
 };
 
-export async function searchAnime(query: string): Promise<ExternalResult[]> {
-  const res = await fetch("https://graphql.anilist.co", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query: QUERY, variables: { search: query } }),
-    next: { revalidate: 3600 },
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  const media: AniListMedia[] = data?.data?.Page?.media ?? [];
+type JikanSearchResponse = {
+  data: JikanAnime[];
+};
 
-  return media.map((m) => ({
-    externalSource: "ANILIST" as const,
-    externalId: String(m.id),
-    title: m.title.english || m.title.romaji,
-    creator: m.studios?.nodes?.[0]?.name ?? null,
-    year: m.startDate?.year ?? null,
-    genre: m.genres?.[0] ?? null,
-    coverUrl: m.coverImage?.medium ?? null,
-    overview: m.description ? m.description.replace(/<[^>]+>/g, "").slice(0, 600) : null,
-    externalUrl: m.siteUrl,
-  }));
+async function fetchWithRetry(url: string, attempt = 0): Promise<Response> {
+  const res = await fetch(url, { next: { revalidate: 3600 } });
+
+  // Jikan returns 429 when the ~3req/s limit is hit. One short retry is
+  // enough for interactive search — we don't want to stall the request
+  // longer than that.
+  if (res.status === 429 && attempt < 1) {
+    await new Promise((r) => setTimeout(r, 800));
+    return fetchWithRetry(url, attempt + 1);
+  }
+
+  return res;
+}
+
+export async function searchAnime(query: string): Promise<ExternalResult[]> {
+  try {
+    const url = `${JIKAN_BASE}/anime?q=${encodeURIComponent(query)}&limit=12&sfw=true`;
+    const res = await fetchWithRetry(url);
+    if (!res.ok) return [];
+
+    const data: JikanSearchResponse = await res.json();
+    const media = data?.data ?? [];
+
+    return media.map((m) => ({
+      externalSource: "JIKAN" as const,
+      externalId: String(m.mal_id),
+      title: m.title_english || m.title,
+      creator: m.studios?.[0]?.name ?? null,
+      year: m.year ?? m.aired?.prop?.from?.year ?? null,
+      genre: m.genres?.[0]?.name ?? null,
+      coverUrl:
+        m.images?.webp?.large_image_url ??
+        m.images?.jpg?.large_image_url ??
+        m.images?.webp?.image_url ??
+        m.images?.jpg?.image_url ??
+        null,
+      overview: m.synopsis ? m.synopsis.replace(/\s*\[Written by[^\]]*\]\s*$/i, "").slice(0, 600) : null,
+      externalUrl: m.url,
+    }));
+  } catch (err) {
+    console.error("Jikan searchAnime failed:", err);
+    return [];
+  }
 }

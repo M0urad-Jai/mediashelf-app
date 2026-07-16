@@ -6,11 +6,15 @@ import { Plus } from "lucide-react";
 import { MediaType } from "@prisma/client";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import AddItemModal from "./AddItemModal";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 export default function MobileFab() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [addType, setAddType] = useState<MediaType | null>(null);
+
+  useEscapeKey(() => setOpen(false), open);
+  useEscapeKey(() => setAddType(null), addType !== null);
 
   return (
     <>

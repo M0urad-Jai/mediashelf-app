@@ -20,10 +20,13 @@ const config: Config = {
           faint: "#7B7F8E",
         },
         accent: {
-          DEFAULT: "#6D7CFF",
-          bright: "#8A96FF",
-          dim: "#4C58C4",
-          soft: "rgba(109,124,255,0.14)",
+          // Backed by CSS custom properties (set in globals.css, overridden
+          // at runtime by PreferencesProvider) so the accent color picker in
+          // Settings → Appearance can change these live without a rebuild.
+          DEFAULT: "rgb(var(--accent-rgb) / <alpha-value>)",
+          bright: "rgb(var(--accent-bright-rgb) / <alpha-value>)",
+          dim: "rgb(var(--accent-dim-rgb) / <alpha-value>)",
+          soft: "rgb(var(--accent-rgb) / 0.14)",
         },
         teal: {
           DEFAULT: "#45D9B8",

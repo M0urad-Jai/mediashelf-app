@@ -193,3 +193,11 @@ Collapsed, it's icon-only; hovering an icon shows its label in a tooltip.
 - This UI was built from a written design spec, not a verified visual
   reference of Achriom itself — treat it as "in that direction," not a
   pixel-for-pixel match.
+
+**Notes on todo**
+  - add settings for custom experience for the user 
+  - add more themes 
+  - implement an API peruser 
+  - add manga and podcast traking 
+  - adding an item just adds it no changing the information 
+  -  

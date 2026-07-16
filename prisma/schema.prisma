@@ -43,6 +43,10 @@ model User {
   emailHash    String       @unique
   // Encrypted at rest, nullable
   name         String?
+  // Encrypted at rest, nullable — a compressed data-URL (resized client-side
+  // before upload, see ProfileTab) rather than a filesystem/blob-storage
+  // path, since this app has no object storage configured by default.
+  avatarUrl    String?
   passwordHash String
   // bumped on password change to invalidate any JWTs issued before it
   securityStamp String      @default(cuid())
@@ -95,7 +99,7 @@ model MediaItem {
 
   // where the metadata came from, so the detail page can build the right
   // "find it" link (JustWatch for film/tv, Open Library for books, etc.)
-  externalSource String? // "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "ANILIST"
+  externalSource String? // "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "JIKAN"
   externalId     String?
   externalUrl    String? // direct link to the source's page for this item
 

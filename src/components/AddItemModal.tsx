@@ -7,6 +7,7 @@ import { MEDIA_CONFIG, STATUSES, STATUS_CONFIG } from "@/lib/mediaConfig";
 import { ExternalResult } from "@/lib/providers/types";
 import RatingStars from "./RatingStars";
 import { useToast } from "./ToastProvider";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 type Step = "search" | "manual" | "review";
 
@@ -84,6 +85,8 @@ export default function AddItemModal({
       : EMPTY_FORM
   );
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+
+  useEscapeKey(onClose, true);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [key]: value }));

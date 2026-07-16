@@ -2,11 +2,50 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Default accent (indigo) — overridden inline on <html> by
+     PreferencesProvider when the user picks a different accent color in
+     Settings → Appearance. Values are "R G B" so Tailwind's
+     rgb(var(--x) / <alpha-value>) can apply opacity. */
+  --accent-rgb: 109 124 255;
+  --accent-bright-rgb: 138 150 255;
+  --accent-dim-rgb: 76 88 196;
+}
+
 html {
   color-scheme: dark;
 }
 html.light {
   color-scheme: light;
+}
+
+/* Text size — Settings → Appearance / Accessibility. Scales the rem base
+   so existing text-* utilities (already rem-based) grow/shrink together. */
+html[data-font-size="sm"] { font-size: 14px; }
+html[data-font-size="md"] { font-size: 16px; }
+html[data-font-size="lg"] { font-size: 18px; }
+html[data-font-size="xl"] { font-size: 20px; }
+
+/* Compact mode — Settings → Appearance. Tightens the density of the main
+   card surfaces used across the app. */
+html.compact .surface-card { padding: 1rem !important; }
+html.compact .poster-card { border-radius: 10px; }
+
+/* High contrast — Settings → Accessibility. Raises border/text contrast
+   against the base surfaces for readability. */
+html.high-contrast .surface-card,
+html.high-contrast .poster-card,
+html.high-contrast .input { border-color: theme("colors.ink.soft") !important; }
+html.high-contrast .text-ink-soft { color: theme("colors.ink.DEFAULT") !important; }
+html.high-contrast .text-ink-faint { color: theme("colors.ink.soft") !important; }
+
+/* Reduced motion — Settings → Accessibility. Same effect as the OS-level
+   prefers-reduced-motion query below, but as an explicit in-app toggle. */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
 }
 
 body {

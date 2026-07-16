@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { FolderHeart, Plus } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 type CollectionWithItems = {
   id: string;
@@ -17,6 +18,8 @@ export default function CollectionsPage() {
   const [collections, setCollections] = useState<CollectionWithItems[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
+
+  useEscapeKey(() => setCreating(false), creating);
 
   async function load() {
     const res = await fetch("/api/collections");

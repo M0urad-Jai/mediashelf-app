@@ -3,7 +3,7 @@ import { ExternalResult } from "./types";
 import { searchBooks } from "./openLibrary";
 import { searchMovies, searchShows } from "./tmdb";
 import { searchAlbums } from "./musicbrainz";
-import { searchAnime } from "./Jikan";
+import { searchAnime } from "./anilist";
 
 export async function searchExternal(
   type: MediaType,

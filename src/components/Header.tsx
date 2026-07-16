@@ -8,6 +8,7 @@ import { MEDIA_CONFIG, MEDIA_TYPES, slugToMediaType } from "@/lib/mediaConfig";
 import { MediaType } from "@prisma/client";
 import AddItemModal from "./AddItemModal";
 import ProfileMenu from "./ProfileMenu";
+import { useEscapeKey } from "@/lib/useEscapeKey";
 
 function pageTitle(pathname: string): string {
   if (pathname === "/") return "Dashboard";
@@ -31,6 +32,10 @@ export default function Header() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [addType, setAddType] = useState<MediaType | null>(null);
+
+  useEscapeKey(() => setQuickAddOpen(false), quickAddOpen);
+  useEscapeKey(() => setNotifOpen(false), notifOpen);
+  useEscapeKey(() => setAddType(null), addType !== null);
 
   return (
     <header className="h-16 border-b border-base-border flex items-center justify-between px-6 shrink-0 bg-base/80 backdrop-blur sticky top-0 z-30">
