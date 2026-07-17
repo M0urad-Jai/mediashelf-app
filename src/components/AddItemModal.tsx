@@ -31,25 +31,6 @@ type FormState = {
   externalUrl: string | null;
 };
 
-const EMPTY_FORM: FormState = {
-  title: "",
-  creator: "",
-  year: "",
-  genre: "",
-  genres: "",
-  runtimeMinutes: "",
-  status: "PLANNED",
-  rating: null,
-  notes: "",
-  progress: "",
-  totalUnits: "",
-  coverUrl: null,
-  overview: null,
-  externalSource: null,
-  externalId: null,
-  externalUrl: null,
-};
-
 export default function AddItemModal({
   type,
   onClose,
@@ -68,7 +49,6 @@ export default function AddItemModal({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEscapeKey(onClose, true);
@@ -115,11 +95,6 @@ export default function AddItemModal({
       toast.push("Couldn't add that item", "error");
       setAddingId(null);
     }
-  }
-
-  function startManual() {
-    setForm(EMPTY_FORM);
-    setStep("manual");
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -179,7 +154,6 @@ export default function AddItemModal({
 
         <div className="flex px-5 pt-3 gap-1">
           <TabButton active={step === "search"} onClick={() => setStep("search")}>Search</TabButton>
-          <TabButton active={step === "manual"} onClick={startManual}>Enter manually</TabButton>
         </div>
 
         {step === "search" && (

@@ -194,10 +194,10 @@ Collapsed, it's icon-only; hovering an icon shows its label in a tooltip.
   reference of Achriom itself — treat it as "in that direction," not a
   pixel-for-pixel match.
 
-**Notes on todo**
-  - add settings for custom experience for the user 
-  - add more themes 
-  - implement an API peruser 
-  - ~~add manga~~ done — add podcast tracking next 
-  - ~~adding an item just adds it no changing the information~~ done  
-  -  
+## Planned Features
+
+- [x] Manga support
+- [ ] Podcast tracking
+- [ ] User-specific settings
+- [ ] Additional themes
+- [ ] Per-user API keys

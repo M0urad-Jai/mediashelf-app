@@ -1,6 +1,7 @@
+// src/components/Header.tsx
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { Search, Plus, Bell } from "lucide-react";
@@ -9,6 +10,7 @@ import { MediaType } from "@prisma/client";
 import AddItemModal from "./AddItemModal";
 import ProfileMenu from "./ProfileMenu";
 import { useEscapeKey } from "@/lib/useEscapeKey";
+import { useScrollDirection } from "@/lib/useScrollDirection";
 
 function pageTitle(pathname: string): string {
   if (pathname === "/") return "Dashboard";
@@ -32,13 +34,54 @@ export default function Header() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [addType, setAddType] = useState<MediaType | null>(null);
+  const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
+  const { isVisible } = useScrollDirection(scrollContainer);
 
   useEscapeKey(() => setQuickAddOpen(false), quickAddOpen);
   useEscapeKey(() => setNotifOpen(false), notifOpen);
   useEscapeKey(() => setAddType(null), addType !== null);
 
+  // Find the scroll container
+  useEffect(() => {
+    const findScrollContainer = () => {
+      // Try to find by data attribute first
+      const container = document.querySelector('[data-scroll-container]');
+      if (container) {
+        setScrollContainer(container as HTMLElement);
+        return;
+      }
+
+      // Fallback: find the main content container
+      const main = document.querySelector('main');
+      if (main) {
+        let parent = main.parentElement;
+        while (parent) {
+          const style = getComputedStyle(parent);
+          if (style.overflowY === 'auto' || style.overflowY === 'scroll') {
+            setScrollContainer(parent);
+            return;
+          }
+          parent = parent.parentElement;
+        }
+      }
+
+      // Last resort: use window
+      setScrollContainer(null);
+    };
+
+    // Wait for DOM to be fully rendered
+    const timeout = setTimeout(findScrollContainer, 100);
+    return () => clearTimeout(timeout);
+  }, []);
+
   return (
-    <header className="h-16 border-b border-base-border flex items-center justify-between px-6 shrink-0 bg-base/80 backdrop-blur sticky top-0 z-30">
+    <header 
+      className={`h-16 border-b border-base-border flex items-center justify-between px-6 shrink-0 bg-base/80 backdrop-blur sticky top-0 z-30 transition-all duration-300 ease-in-out ${
+        isVisible 
+          ? 'opacity-100 translate-y-0' 
+          : 'opacity-0 -translate-y-full pointer-events-none'
+      }`}
+    >
       <h1 className="font-display text-lg font-semibold">{pageTitle(pathname)}</h1>
 
       <div className="flex items-center gap-2">

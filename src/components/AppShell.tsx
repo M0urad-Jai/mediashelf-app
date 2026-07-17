@@ -30,7 +30,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen overflow-hidden">
       <Sidebar />
-      <div ref={scrollRef} className="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto">
+      <div 
+        ref={scrollRef} 
+        className="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto"
+        data-scroll-container // This is what the header looks for
+      >
         <Header />
         <main className="flex-1 min-w-0 pb-20 md:pb-0">
           <div key={pathname} className="page-fade">
