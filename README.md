@@ -1,6 +1,6 @@
 # MediaShelf (Achriom-style)
 
-A self-hosted library tracker for books, movies, albums, shows, and anime.
+A self-hosted library tracker for books, movies, albums, shows, anime, and manga.
 Real accounts with password security, search-to-add against free metadata
 APIs, per-item detail pages, collections, and a statistics dashboard — all
 in a dark, cover-art-forward UI. No AI features yet — built so a librarian
@@ -14,7 +14,7 @@ chat layer can be dropped on top without restructuring anything.
 - **Tailwind CSS** — dark/light design system, `lucide-react` icons
 - **Recharts** — statistics page charts
 - External metadata: **Open Library** (books), **TMDB** (movies/shows),
-  **MusicBrainz** + Cover Art Archive (albums), **AniList** (anime)
+  **MusicBrainz** + Cover Art Archive (albums), **AniList** (anime, manga)
 
 ## Getting started
 
@@ -36,7 +36,7 @@ Visit `http://localhost:3000` — you'll land on `/login`.
 
 ### Getting a TMDB API key (for movie/show search)
 
-Books, albums, and anime search work with no key. Movies/shows need TMDB:
+Books, albums, anime, and manga search work with no key. Movies/shows need TMDB:
 1. Create an account at https://www.themoviedb.org
 2. Settings → API → request a key ("Developer", any use case)
 3. Copy the **API Key (v3 auth)** into `TMDB_API_KEY` in `.env`
@@ -137,8 +137,8 @@ chat's message column):
    `watch/providers` endpoint (itself sourced from JustWatch — hence the
    "Data by JustWatch" credit and the link to JustWatch's page for that
    title, both shown as required by TMDB's terms). For anything else
-   (manual entries, books/albums/anime), this falls back to the generic
-   "find it" search link.
+   (manual entries, books/albums/anime/manga), this falls back to the
+   generic "find it" search link.
 4. **Interaction panel** — Watch Status, Cast (fetched live from TMDB
    credits, movies/shows only), Rating, a three-way Queue control
    (Someday / Normal / Next), and a Notes field.
@@ -164,10 +164,10 @@ Collapsed, it's icon-only; hovering an icon shows its label in a tooltip.
 
 ## Notes on scope and what's intentionally left simple
 
-- **Games/manga aren't tracked media types.** The underlying schema only
-  covers books, movies, albums, shows, and anime — adding more types is
-  the one-file change described above, it just wasn't done automatically
-  since it means picking real metadata sources for each.
+- **Games aren't a tracked media type.** The underlying schema covers
+  books, movies, albums, shows, anime, and manga — adding more types is
+  the one-file-plus-a-provider change described above, it just wasn't
+  done automatically since it means picking a real metadata source.
 - **History tab** shows stored timestamps (added/started/finished/updated),
   not a full change-by-change audit log. A proper history would need an
   `ItemEvent` table logging every status/rating change — a reasonable
@@ -198,6 +198,6 @@ Collapsed, it's icon-only; hovering an icon shows its label in a tooltip.
   - add settings for custom experience for the user 
   - add more themes 
   - implement an API peruser 
-  - add manga and podcast traking 
+  - ~~add manga~~ done — add podcast tracking next 
   - adding an item just adds it no changing the information 
   -  

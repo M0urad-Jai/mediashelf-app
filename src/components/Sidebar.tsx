@@ -15,13 +15,14 @@ import {
   Disc3,
   Tv,
   Sparkles,
+  BookMarked,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import ProfileMenu from "./ProfileMenu";
 
-const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles };
+const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles, MANGA: BookMarked };
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -48,7 +49,7 @@ export default function Sidebar() {
 
   return (
     <aside
-      className={`hidden md:flex shrink-0 flex-col border-r border-base-border bg-base-surface/60 transition-all duration-300 h-screen sticky top-0 overflow-x-hidden ${
+      className={`hidden md:flex shrink-0 flex-col border-r border-base-border bg-base-surface/60 transition-all duration-300 h-full overflow-x-hidden ${
         collapsed ? "w-[68px] px-2" : "w-60 px-3"
       }`}
       onMouseEnter={() => setIsHovering(true)}

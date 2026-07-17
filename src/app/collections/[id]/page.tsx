@@ -109,7 +109,13 @@ export default function CollectionDetailPage() {
                 <Link href={`/library/${cfg.slug}/${mediaItem.id}`} className="flex flex-col">
                   <div className="relative aspect-[2/3] bg-base-raised">
                     {mediaItem.coverUrl ? (
-                      <Image src={mediaItem.coverUrl} alt="" fill className="object-cover" unoptimized />
+                      <Image
+                        src={mediaItem.coverUrl}
+                        alt=""
+                        fill
+                        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px"
+                        className="object-cover"
+                      />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-ink-faint font-display text-2xl">
                         {cfg.drawerCode}
@@ -155,7 +161,7 @@ export default function CollectionDetailPage() {
                     className="flex items-center gap-3 p-2 rounded-lg hover:bg-base-raised text-left disabled:opacity-50 transition-colors duration-200"
                   >
                     <div className="w-8 h-11 shrink-0 rounded overflow-hidden bg-base-raised relative">
-                      {item.coverUrl && <Image src={item.coverUrl} alt="" fill className="object-cover" unoptimized />}
+                      {item.coverUrl && <Image src={item.coverUrl} alt="" fill sizes="32px" className="object-cover" />}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm truncate">{item.title}</div>

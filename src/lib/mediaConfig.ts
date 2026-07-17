@@ -54,6 +54,14 @@ export const MEDIA_CONFIG: Record<
     unitLabel: "episodes",
     drawerCode: "N",
   },
+  MANGA: {
+    slug: "manga",
+    label: "Manga",
+    labelSingular: "Manga",
+    creatorLabel: "Author",
+    unitLabel: "chapters",
+    drawerCode: "G",
+  },
 };
 
 export const MEDIA_TYPES = Object.keys(MEDIA_CONFIG) as MediaType[];

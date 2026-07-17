@@ -19,6 +19,7 @@ enum MediaType {
   ALBUM
   SHOW
   ANIME
+  MANGA
 }
 
 enum ItemStatus {
@@ -50,6 +51,17 @@ model User {
   passwordHash String
   // bumped on password change to invalidate any JWTs issued before it
   securityStamp String      @default(cuid())
+  // TOTP-based two-factor authentication (RFC 6238). The secret is
+  // encrypted at rest (AES-256-GCM) — see src/lib/crypto.ts — since,
+  // unlike a password, it must be recoverable to compute codes. It's
+  // written as soon as setup starts but totpEnabled stays false until
+  // the user confirms a code, so an abandoned setup never blocks login.
+  totpSecret      String?
+  totpEnabled     Boolean      @default(false)
+  // JSON array of { hash, used } — bcrypt hashes of one-time recovery
+  // codes, same treatment as passwordHash (one-way, no extra encryption
+  // needed since the hash itself is opaque).
+  totpBackupCodes String?
   items        MediaItem[]
   collections  Collection[]
   createdAt    DateTime     @default(now())
@@ -114,6 +126,10 @@ model MediaItem {
 
   startedAt  DateTime?
   finishedAt DateTime?
+  // Bumped by the "Log a rewatch" control on the detail page — a rewatch
+  // just re-sets finishedAt to a new date and increments this, rather
+  // than needing a full watch-history table.
+  rewatchCount Int @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

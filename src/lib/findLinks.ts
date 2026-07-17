@@ -29,6 +29,8 @@ export function findItLink(item: Pick<MediaItem, "type" | "title" | "externalUrl
       return { url: `https://open.spotify.com/search/${q}`, label: "Find where to listen" };
     case "ANIME":
       return { url: `https://anilist.co/search/anime?search=${q}`, label: "Find where to watch" };
+    case "MANGA":
+      return { url: `https://anilist.co/search/manga?search=${q}`, label: "Find where to read" };
     default:
       return { url: `https://www.google.com/search?q=${q}`, label: "Search the web" };
   }

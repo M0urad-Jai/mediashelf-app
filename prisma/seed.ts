@@ -88,6 +88,17 @@ async function main() {
       notes: encryptNullable("Fell off after the license exam arc, might come back."),
     },
     {
+      type: MediaType.MANGA,
+      title: "Vinland Saga",
+      creator: "Makoto Yukimura",
+      year: 2005,
+      genre: "Historical",
+      status: ItemStatus.IN_PROGRESS,
+      progress: 90,
+      totalUnits: 210,
+      startedAt: new Date("2026-04-10"),
+    },
+    {
       type: MediaType.BOOK,
       title: "Project Hail Mary",
       creator: "Andy Weir",

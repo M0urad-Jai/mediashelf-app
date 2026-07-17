@@ -7,16 +7,18 @@ import { SearchIcon } from "lucide-react";
 import { MediaItem, MediaType } from "@prisma/client";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import { ExternalResult } from "@/lib/providers/types";
-import AddItemModal from "@/components/AddItemModal";
+import { quickAddItem } from "@/lib/quickAdd";
+import { useToast } from "@/components/ToastProvider";
 
 export default function SearchPage() {
+  const toast = useToast();
   const [query, setQuery] = useState("");
   const [libraryResults, setLibraryResults] = useState<MediaItem[]>([]);
   const [externalResults, setExternalResults] = useState<Record<MediaType, ExternalResult[]>>(
     {} as Record<MediaType, ExternalResult[]>
   );
   const [loading, setLoading] = useState(false);
-  const [addTarget, setAddTarget] = useState<{ type: MediaType; result: ExternalResult } | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
@@ -46,6 +48,22 @@ export default function SearchPage() {
   }, [query]);
 
   const hasExternal = MEDIA_TYPES.some((t) => (externalResults[t]?.length ?? 0) > 0);
+
+  async function handleAdd(type: MediaType, result: ExternalResult) {
+    if (addingId) return;
+    setAddingId(result.externalId);
+    const ok = await quickAddItem(type, result);
+    if (ok) {
+      toast.push(`Added "${result.title}"`, "success");
+      setExternalResults((prev) => ({
+        ...prev,
+        [type]: prev[type].filter((r) => r.externalId !== result.externalId),
+      }));
+    } else {
+      toast.push("Couldn't add that item", "error");
+    }
+    setAddingId(null);
+  }
 
   return (
     <div className="px-6 md:px-8 py-10 max-w-3xl mx-auto">
@@ -79,7 +97,7 @@ export default function SearchPage() {
                   className="flex items-center gap-3 py-2.5 hover:bg-base-raised -mx-2 px-2 rounded-lg transition-colors duration-200"
                 >
                   <div className="w-9 h-12 shrink-0 rounded overflow-hidden bg-base-raised relative">
-                    {item.coverUrl && <Image src={item.coverUrl} alt="" fill className="object-cover" unoptimized />}
+                    {item.coverUrl && <Image src={item.coverUrl} alt="" fill sizes="36px" className="object-cover" />}
                   </div>
                   <div className="min-w-0">
                     <div className="text-sm font-medium truncate">{item.title}</div>
@@ -106,7 +124,7 @@ export default function SearchPage() {
                   className="flex items-center gap-3 py-2.5 -mx-2 px-2 rounded-lg hover:bg-base-raised transition-colors duration-200"
                 >
                   <div className="w-9 h-12 shrink-0 rounded overflow-hidden bg-base-raised relative">
-                    {r.coverUrl && <Image src={r.coverUrl} alt="" fill className="object-cover" unoptimized />}
+                    {r.coverUrl && <Image src={r.coverUrl} alt="" fill sizes="36px" className="object-cover" />}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium truncate">{r.title}</div>
@@ -115,10 +133,11 @@ export default function SearchPage() {
                     </div>
                   </div>
                   <button
-                    onClick={() => setAddTarget({ type, result: r })}
-                    className="btn-secondary text-xs px-3 py-1.5 shrink-0"
+                    onClick={() => handleAdd(type, r)}
+                    disabled={addingId !== null}
+                    className="btn-secondary text-xs px-3 py-1.5 shrink-0 disabled:opacity-60"
                   >
-                    Add
+                    {addingId === r.externalId ? "Adding…" : "Add"}
                   </button>
                 </div>
               ))}
@@ -127,14 +146,6 @@ export default function SearchPage() {
         );
       })}
 
-      {addTarget && (
-        <AddItemModal
-          type={addTarget.type}
-          initialResult={addTarget.result}
-          onClose={() => setAddTarget(null)}
-          onAdded={() => setAddTarget(null)}
-        />
-      )}
     </div>
   );
 }

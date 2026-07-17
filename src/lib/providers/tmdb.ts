@@ -79,6 +79,21 @@ export async function getDetails(kind: "movie" | "tv", tmdbId: string): Promise<
   return { runtimeMinutes, genres };
 }
 
+// TMDB's main details/search responses don't include the IMDb id — this is
+// a separate lookup, used once on the detail page (not per search result).
+export async function getImdbUrl(kind: "movie" | "tv", tmdbId: string): Promise<string | null> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return null;
+
+  const res = await fetch(
+    `https://api.themoviedb.org/3/${kind}/${tmdbId}/external_ids?api_key=${apiKey}`,
+    { next: { revalidate: 86400 } }
+  );
+  if (!res.ok) return null;
+  const data = await res.json();
+  return data.imdb_id ? `https://www.imdb.com/title/${data.imdb_id}` : null;
+}
+
 export type CastMember = { name: string; character: string; profileUrl: string | null };
 export type WatchProvider = { name: string; logoUrl: string | null };
 export type WatchProviders = {

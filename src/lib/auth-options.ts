@@ -3,6 +3,7 @@ import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { blindIndex, decryptField, decryptNullable } from "@/lib/crypto";
+import { verifyTotpToken, consumeBackupCode } from "@/lib/totp";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
@@ -15,6 +16,7 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        otp: { label: "One-time code", type: "text" },
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
@@ -28,6 +30,27 @@ export const authOptions: NextAuthOptions = {
 
         const valid = await bcrypt.compare(credentials.password, user.passwordHash);
         if (!valid) return null;
+
+        if (user.totpEnabled && user.totpSecret) {
+          const otp = credentials.otp?.trim();
+          // No code submitted yet — signal the client to prompt for one
+          // and resubmit, rather than failing the sign-in outright.
+          if (!otp) {
+            throw new Error("OTP_REQUIRED");
+          }
+
+          const email = decryptField(user.email);
+          // Backup codes are longer and contain a dash; a plain 6-digit
+          // TOTP code never does, so this is enough to distinguish them.
+          const looksLikeBackupCode = otp.length > 6 || otp.includes("-");
+          const otpValid = looksLikeBackupCode
+            ? await consumeBackupCode(user.id, user.totpBackupCodes, otp)
+            : verifyTotpToken(decryptField(user.totpSecret), email, otp);
+
+          if (!otpValid) {
+            throw new Error("OTP_INVALID");
+          }
+        }
 
         return {
           id: user.id,

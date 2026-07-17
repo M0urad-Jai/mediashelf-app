@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { MediaItem, MediaType, ItemStatus } from "@prisma/client";
-import { BookOpen, Film, Disc3, Tv, Sparkles, Star, CheckCircle2 } from "lucide-react";
+import { BookOpen, Film, Disc3, Tv, Sparkles, BookMarked, Star, CheckCircle2 } from "lucide-react";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import RatingStars from "@/components/RatingStars";
 import { useSession } from "next-auth/react";
@@ -19,7 +19,7 @@ type StatsResponse = {
   averageRating: number | null;
 };
 
-const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles };
+const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles, MANGA: BookMarked };
 
 export default function DashboardPage() {
   const { data: session } = useSession();
@@ -106,7 +106,7 @@ export default function DashboardPage() {
                 >
                   <div className="w-14 h-20 shrink-0 rounded-lg overflow-hidden bg-base-raised relative">
                     {item.coverUrl ? (
-                      <Image src={item.coverUrl} alt="" fill className="object-cover" unoptimized />
+                      <Image src={item.coverUrl} alt="" fill sizes="56px" className="object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-ink-faint text-lg font-display">
                         {cfg.drawerCode}
@@ -185,6 +185,7 @@ function verbFor(type: MediaType) {
     case "MOVIE": return "watching";
     case "SHOW": return "watching";
     case "ANIME": return "watching";
+    case "MANGA": return "reading";
     case "ALBUM": return "listening to";
   }
 }

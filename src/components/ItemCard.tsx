@@ -48,7 +48,7 @@ export default function ItemCard({
       >
         <div className="w-10 h-14 shrink-0 rounded overflow-hidden bg-base-raised relative">
           {item.coverUrl ? (
-            <Image src={item.coverUrl} alt="" fill className="object-cover" unoptimized />
+            <Image src={item.coverUrl} alt="" fill sizes="40px" className="object-cover" />
           ) : (
             <div className="w-full h-full flex items-center justify-center text-ink-faint text-xs font-display">
               {cfg.drawerCode}
@@ -85,7 +85,6 @@ export default function ItemCard({
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 200px"
             className="object-cover transition-transform duration-200 group-hover:scale-105"
-            unoptimized
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">

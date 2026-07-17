@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/requireUser";
-import { getCredits, getWatchProviders } from "@/lib/providers/tmdb";
+import { getCredits, getWatchProviders, getImdbUrl } from "@/lib/providers/tmdb";
 
 export const dynamic = "force-dynamic";
 
@@ -25,14 +25,15 @@ export async function GET(
   const hasTmdbId = item.externalSource === "TMDB" && item.externalId;
 
   if (!isMovieOrShow || !hasTmdbId) {
-    return NextResponse.json({ cast: [], watchProviders: { stream: [], rentBuy: [], link: null } });
+    return NextResponse.json({ cast: [], watchProviders: { stream: [], rentBuy: [], link: null }, imdbUrl: null });
   }
 
   const kind = item.type === "MOVIE" ? "movie" : "tv";
-  const [cast, watchProviders] = await Promise.all([
+  const [cast, watchProviders, imdbUrl] = await Promise.all([
     getCredits(kind, item.externalId!),
     getWatchProviders(kind, item.externalId!),
+    getImdbUrl(kind, item.externalId!),
   ]);
 
-  return NextResponse.json({ cast, watchProviders });
+  return NextResponse.json({ cast, watchProviders, imdbUrl });
 }

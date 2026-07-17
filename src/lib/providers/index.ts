@@ -3,7 +3,7 @@ import { ExternalResult } from "./types";
 import { searchBooks } from "./openLibrary";
 import { searchMovies, searchShows } from "./tmdb";
 import { searchAlbums } from "./musicbrainz";
-import { searchAnime } from "./anilist";
+import { searchAnime, searchManga } from "./anilist";
 
 export async function searchExternal(
   type: MediaType,
@@ -22,6 +22,8 @@ export async function searchExternal(
       return searchAlbums(query);
     case "ANIME":
       return searchAnime(query);
+    case "MANGA":
+      return searchManga(query);
     default:
       return [];
   }

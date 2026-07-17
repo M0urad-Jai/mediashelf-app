@@ -88,7 +88,7 @@ export default function CollectionsPage() {
               <div className="flex -space-x-3 mb-3">
                 {c.items.slice(0, 4).map((it, i) => (
                   <div key={i} className="w-10 h-14 rounded-md overflow-hidden bg-base-raised border-2 border-base-surface relative">
-                    {it.mediaItem.coverUrl && <Image src={it.mediaItem.coverUrl} alt="" fill className="object-cover" unoptimized />}
+                    {it.mediaItem.coverUrl && <Image src={it.mediaItem.coverUrl} alt="" fill sizes="40px" className="object-cover" />}
                   </div>
                 ))}
                 {c.items.length === 0 && (

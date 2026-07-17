@@ -62,6 +62,7 @@ export async function PATCH(
   if ("totalUnits" in body) data.totalUnits = body.totalUnits != null ? Number(body.totalUnits) : null;
   if ("startedAt" in body) data.startedAt = body.startedAt ? new Date(body.startedAt) : null;
   if ("finishedAt" in body) data.finishedAt = body.finishedAt ? new Date(body.finishedAt) : null;
+  if ("rewatchCount" in body) data.rewatchCount = body.rewatchCount != null ? Number(body.rewatchCount) : 0;
 
   const item = await prisma.mediaItem.update({ where: { id: params.id }, data });
   return NextResponse.json({ item: toPublicItem(item) });

@@ -5,11 +5,12 @@ import Image from "next/image";
 import { MediaType, ItemStatus } from "@prisma/client";
 import { MEDIA_CONFIG, STATUSES, STATUS_CONFIG } from "@/lib/mediaConfig";
 import { ExternalResult } from "@/lib/providers/types";
+import { quickAddItem } from "@/lib/quickAdd";
 import RatingStars from "./RatingStars";
 import { useToast } from "./ToastProvider";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 
-type Step = "search" | "manual" | "review";
+type Step = "search" | "manual";
 
 type FormState = {
   title: string;
@@ -53,37 +54,21 @@ export default function AddItemModal({
   type,
   onClose,
   onAdded,
-  initialResult,
 }: {
   type: MediaType;
   onClose: () => void;
   onAdded: () => void;
-  initialResult?: ExternalResult;
 }) {
   const cfg = MEDIA_CONFIG[type];
   const toast = useToast();
-  const [step, setStep] = useState<Step>(initialResult ? "review" : "search");
+  const [step, setStep] = useState<Step>("search");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ExternalResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [addingId, setAddingId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<FormState>(() =>
-    initialResult
-      ? {
-          ...EMPTY_FORM,
-          title: initialResult.title,
-          creator: initialResult.creator || "",
-          year: initialResult.year?.toString() || "",
-          genre: initialResult.genre || "",
-          coverUrl: initialResult.coverUrl,
-          overview: initialResult.overview,
-          externalSource: initialResult.externalSource,
-          externalId: initialResult.externalId,
-          externalUrl: initialResult.externalUrl,
-        }
-      : EMPTY_FORM
-  );
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEscapeKey(onClose, true);
@@ -116,44 +101,25 @@ export default function AddItemModal({
     return () => clearTimeout(debounceRef.current);
   }, [query, type, step]);
 
-  useEffect(() => {
-    if (step !== "review") return;
-    if ((type !== "MOVIE" && type !== "SHOW") || form.externalSource !== "TMDB" || !form.externalId) return;
-    let cancelled = false;
-    (async () => {
-      const res = await fetch(`/api/search/details?type=${type}&id=${form.externalId}`);
-      const data = await res.json();
-      if (cancelled) return;
-      setForm((f) => ({
-        ...f,
-        genres: data.genres?.length ? data.genres.join(", ") : f.genres,
-        genre: f.genre || data.genres?.[0] || "",
-        runtimeMinutes: data.runtimeMinutes != null ? String(data.runtimeMinutes) : f.runtimeMinutes,
-      }));
-    })();
-    return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step]);
-
-  function selectResult(r: ExternalResult) {
-    setForm({
-      ...EMPTY_FORM,
-      title: r.title,
-      creator: r.creator || "",
-      year: r.year?.toString() || "",
-      genre: r.genre || "",
-      coverUrl: r.coverUrl,
-      overview: r.overview,
-      externalSource: r.externalSource,
-      externalId: r.externalId,
-      externalUrl: r.externalUrl,
-    });
-    setStep("review");
+  // Clicking a search result adds it immediately — no review form, no
+  // asking for year/rating/status/etc. Only "Enter manually" still shows
+  // a form, since there's no external data to fill it in from.
+  async function handleQuickAdd(r: ExternalResult) {
+    if (addingId) return;
+    setAddingId(r.externalId);
+    const ok = await quickAddItem(type, r);
+    if (ok) {
+      toast.push(`Added "${r.title}"`, "success");
+      onAdded();
+    } else {
+      toast.push("Couldn't add that item", "error");
+      setAddingId(null);
+    }
   }
 
   function startManual() {
     setForm(EMPTY_FORM);
-    setStep("review");
+    setStep("manual");
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -204,19 +170,17 @@ export default function AddItemModal({
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-base-border">
           <h2 className="font-display text-lg font-semibold">
-            {step === "review" ? form.title || `Add ${cfg.labelSingular.toLowerCase()}` : `Add ${cfg.labelSingular.toLowerCase()}`}
+            {step === "manual" ? `Add ${cfg.labelSingular.toLowerCase()} manually` : `Add ${cfg.labelSingular.toLowerCase()}`}
           </h2>
           <button onClick={onClose} className="text-ink-faint hover:text-ink text-sm" aria-label="Close">
             ✕
           </button>
         </div>
 
-        {step !== "review" && (
-          <div className="flex px-5 pt-3 gap-1">
-            <TabButton active={step === "search"} onClick={() => setStep("search")}>Search</TabButton>
-            <TabButton active={false} onClick={startManual}>Enter manually</TabButton>
-          </div>
-        )}
+        <div className="flex px-5 pt-3 gap-1">
+          <TabButton active={step === "search"} onClick={() => setStep("search")}>Search</TabButton>
+          <TabButton active={step === "manual"} onClick={startManual}>Enter manually</TabButton>
+        </div>
 
         {step === "search" && (
           <div className="flex-1 overflow-y-auto px-5 pb-5 pt-3">
@@ -243,36 +207,34 @@ export default function AddItemModal({
             )}
 
             <div className="flex flex-col gap-2 mt-3">
-              {results.map((r) => (
-                <button
-                  key={r.externalId}
-                  onClick={() => selectResult(r)}
-                  className="flex items-center gap-3 p-2 rounded-lg hover:bg-base-raised text-left transition-colors duration-200"
-                >
-                  <div className="w-10 h-14 shrink-0 bg-base-raised rounded overflow-hidden relative">
-                    {r.coverUrl && <Image src={r.coverUrl} alt="" fill className="object-cover" unoptimized />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium truncate">{r.title}</div>
-                    <div className="text-xs text-ink-faint truncate">
-                      {[r.creator, r.year].filter(Boolean).join(" · ")}
+              {results.map((r) => {
+                const isAdding = addingId === r.externalId;
+                return (
+                  <button
+                    key={r.externalId}
+                    onClick={() => handleQuickAdd(r)}
+                    disabled={addingId !== null}
+                    className="flex items-center gap-3 p-2 rounded-lg hover:bg-base-raised text-left transition-colors duration-200 disabled:opacity-60"
+                  >
+                    <div className="w-10 h-14 shrink-0 bg-base-raised rounded overflow-hidden relative">
+                      {r.coverUrl && <Image src={r.coverUrl} alt="" fill sizes="40px" className="object-cover" />}
                     </div>
-                  </div>
-                </button>
-              ))}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium truncate">{r.title}</div>
+                      <div className="text-xs text-ink-faint truncate">
+                        {[r.creator, r.year].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    {isAdding && <span className="text-xs text-ink-faint shrink-0">Adding…</span>}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
-        {step === "review" && (
+        {step === "manual" && (
           <form onSubmit={handleSave} className="flex-1 overflow-y-auto px-5 pb-5 pt-3 flex flex-col gap-4">
-            {form.coverUrl && (
-              <div className="flex justify-center">
-                <div className="w-20 h-28 rounded-lg overflow-hidden bg-base-raised relative">
-                  <Image src={form.coverUrl} alt="" fill className="object-cover" unoptimized />
-                </div>
-              </div>
-            )}
             <Field label="Title">
               <input className="input" value={form.title} onChange={(e) => set("title", e.target.value)} required autoFocus />
             </Field>
@@ -311,10 +273,7 @@ export default function AddItemModal({
               <textarea className="input min-h-[70px] resize-y" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
             </Field>
 
-            <div className="flex items-center justify-between pt-1">
-              <button type="button" onClick={() => setStep("search")} className="text-ink-faint text-sm hover:text-ink-soft">
-                ← Back
-              </button>
+            <div className="flex items-center justify-end pt-1">
               <div className="flex gap-2">
                 <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
                 <button type="submit" disabled={saving} className="btn-primary">
