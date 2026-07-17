@@ -44,9 +44,9 @@ export default function ItemCard({
     return (
       <Link
         href={href}
-        className="group flex items-center gap-4 py-2.5 px-2 -mx-2 rounded-lg hover:bg-base-raised transition-colors duration-200"
+        className="group flex items-center gap-4 py-2.5 px-2 -mx-2 hover:bg-base-raised/50 transition-colors duration-200"
       >
-        <div className="w-10 h-14 shrink-0 rounded overflow-hidden bg-base-raised relative">
+        <div className="w-10 h-14 shrink-0 overflow-hidden bg-base-raised relative rounded">
           {item.coverUrl ? (
             <Image src={item.coverUrl} alt="" fill sizes="40px" className="object-cover" />
           ) : (
@@ -76,8 +76,9 @@ export default function ItemCard({
   }
 
   return (
-    <Link href={href} className="poster-card group flex flex-col relative">
-      <div className="relative aspect-[2/3] bg-base-raised overflow-hidden">
+    <Link href={href} className="group flex flex-col gap-2">
+      {/* Poster Image with rounded corners and contour */}
+      <div className="relative aspect-[2/3] bg-base-raised overflow-hidden rounded-lg border border-white/10 transition-all duration-200 group-hover:border-white/30">
         {item.coverUrl ? (
           <Image
             src={item.coverUrl}
@@ -91,9 +92,13 @@ export default function ItemCard({
             <span className="font-display text-3xl text-ink-faint">{cfg.drawerCode}</span>
           </div>
         )}
+        
+        {/* Status Badge */}
         <div className="absolute top-2 right-2">
           <StatusStamp status={item.status} />
         </div>
+        
+        {/* Delete Button */}
         <button
           onClick={handleDelete}
           disabled={deleting}
@@ -102,6 +107,18 @@ export default function ItemCard({
         >
           <Trash2 size={13} />
         </button>
+
+        {/* Rating Badge - Bottom Right */}
+        {item.rating && item.rating > 0 && (
+          <div className="absolute bottom-2 right-2 bg-black/60 backdrop-blur-sm rounded-md px-2 py-1 flex items-center gap-1">
+            <span className="text-yellow-400 text-xs">★</span>
+            <span className="text-yellow-400 text-sm font-semibold tracking-tight">
+              {item.rating.toFixed(1)}
+            </span>
+          </div>
+        )}
+        
+        {/* Progress Bar */}
         {hasProgress && (
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
             <div
@@ -114,14 +131,24 @@ export default function ItemCard({
         )}
       </div>
 
-      <div className="p-3 flex flex-col gap-1">
+      {/* Information Below Poster */}
+      <div className="flex flex-col gap-0.5">
+        {/* Title */}
         <h3 className="font-display text-sm font-medium leading-snug text-ink line-clamp-2">
           {item.title}
         </h3>
-        {item.creator && <p className="text-xs text-ink-faint truncate">{item.creator}</p>}
-        <div className="flex items-center justify-between mt-1">
-          <RatingStars value={item.rating} />
-          {item.year && <span className="text-[11px] text-ink-faint">{item.year}</span>}
+        
+        {/* Creator and Year on the same line */}
+        <div className="flex items-center gap-1.5">
+          {item.creator && (
+            <span className="text-xs text-ink-faint truncate">{item.creator}</span>
+          )}
+          {item.creator && item.year && (
+            <span className="text-xs text-ink-faint">•</span>
+          )}
+          {item.year && (
+            <span className="text-xs text-ink-faint shrink-0">{item.year}</span>
+          )}
         </div>
       </div>
     </Link>

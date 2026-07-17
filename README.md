@@ -199,5 +199,5 @@ Collapsed, it's icon-only; hovering an icon shows its label in a tooltip.
   - add more themes 
   - implement an API peruser 
   - ~~add manga~~ done — add podcast tracking next 
-  - adding an item just adds it no changing the information 
+  - ~~adding an item just adds it no changing the information~~ done  
   -  
