@@ -4,8 +4,15 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import { MediaType } from "@prisma/client";
+import { User as UserIcon } from "lucide-react";
 
-type ProfileUser = { id: string; email: string; name: string | null; createdAt: string };
+type ProfileUser = { 
+  id: string; 
+  email: string; 
+  name: string | null; 
+  createdAt: string;
+  avatarUrl: string | null;
+};
 type Stats = {
   byType: Record<MediaType, number>;
   total: number;
@@ -48,8 +55,13 @@ export default function ProfilePage() {
   return (
     <div className="px-6 md:px-8 py-8 max-w-2xl mx-auto">
       <div className="flex items-center gap-4 mb-8">
-        <div className="w-16 h-16 rounded-full bg-accent-gradient flex items-center justify-center text-2xl font-semibold text-white">
-          {(user.name || user.email).slice(0, 1).toUpperCase()}
+        <div className="w-16 h-16 rounded-full bg-accent-gradient flex items-center justify-center text-2xl font-semibold text-white overflow-hidden shrink-0 border-2 border-transparent bg-gradient-to-r from-accent to-accent-secondary bg-origin-border">
+          {user.avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" />
+          ) : (
+            <UserIcon size={28} className="text-white" />
+          )}
         </div>
         <div>
           <h1 className="font-display text-2xl font-semibold">{user.name || "Unnamed"}</h1>
@@ -57,14 +69,6 @@ export default function ProfilePage() {
           <p className="text-ink-faint text-xs mt-0.5">
             Member since {new Date(user.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
           </p>
-        </div>
-      </div>
-
-      <div className="surface-card rounded-card p-5 mb-6">
-        <h2 className="text-sm font-medium text-ink-soft mb-3">Display name</h2>
-        <div className="flex gap-2 max-w-sm">
-          <input className="input flex-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-          <button onClick={saveName} disabled={saving} className="btn-primary">{saving ? "Saving…" : "Save"}</button>
         </div>
       </div>
 

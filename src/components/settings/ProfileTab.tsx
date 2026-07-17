@@ -100,15 +100,29 @@ export default function ProfileTab() {
           <div className="skeleton w-20 h-20 rounded-full" />
         ) : (
           <div className="flex items-center gap-4">
-            <div className="w-20 h-20 rounded-full bg-accent-gradient flex items-center justify-center overflow-hidden shrink-0">
-              {avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
-              ) : (
-                <UserIcon size={28} className="text-white" />
-              )}
-            </div>
-            <div className="flex flex-col gap-2">
+            <div className="relative group w-20 h-20">
+              {/* Gradient border container */}
+              <div className="w-20 h-20 rounded-full p-[2px] bg-gradient-to-r from-accent to-accent-secondary">
+                <div className="w-full h-full rounded-full bg-accent-gradient flex items-center justify-center overflow-hidden">
+                  {avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={avatarUrl} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <UserIcon size={28} className="text-white" />
+                  )}
+                </div>
+              </div>
+              
+              {/* Upload overlay button */}
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingAvatar}
+                className="absolute inset-0 w-full h-full rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex items-center justify-center"
+              >
+                <Upload size={20} className="text-white" />
+              </button>
+              
+              {/* Hidden file input */}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -120,27 +134,21 @@ export default function ProfileTab() {
                   e.target.value = "";
                 }}
               />
-              <div className="flex gap-2">
+            </div>
+            
+            <div className="flex flex-col gap-1">
+              <span className="text-sm font-medium text-ink">
+                {avatarUrl ? "Change photo" : "Add photo"}
+              </span>
+              {avatarUrl && (
                 <button
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={removeAvatar}
                   disabled={uploadingAvatar}
-                  className="btn-secondary flex items-center gap-2"
+                  className="text-xs text-ink-faint hover:text-danger transition-colors duration-200 text-left"
                 >
-                  <Upload size={14} />
-                  {uploadingAvatar ? "Uploading…" : "Upload photo"}
+                  Remove
                 </button>
-                {avatarUrl && (
-                  <button
-                    onClick={removeAvatar}
-                    disabled={uploadingAvatar}
-                    className="btn-secondary flex items-center gap-2 text-danger"
-                  >
-                    <Trash2 size={14} />
-                    Remove
-                  </button>
-                )}
-              </div>
-              <span className="text-[11px] text-ink-faint">PNG, JPEG, or WebP. Resized and compressed automatically.</span>
+              )}
             </div>
           </div>
         )}

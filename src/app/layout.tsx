@@ -17,8 +17,8 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Shelved — track everything you read, watch, and listen to",
-  description: "Books, movies, albums, shows, and anime — one shelf.",
+  title: "Shelved",
+  description: "Books, movies, albums, shows, anime, and manga — one shelf.",
 };
 
 export default function RootLayout({

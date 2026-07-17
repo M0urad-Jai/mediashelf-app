@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { SearchIcon } from "lucide-react";
+import { SearchIcon, CheckCircle } from "lucide-react";
 import { MediaItem, MediaType } from "@prisma/client";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import { ExternalResult } from "@/lib/providers/types";
@@ -49,6 +49,13 @@ export default function SearchPage() {
 
   const hasExternal = MEDIA_TYPES.some((t) => (externalResults[t]?.length ?? 0) > 0);
 
+  // Check if an external result is already in the library
+  function isInLibrary(title: string, type: MediaType): boolean {
+    return libraryResults.some(
+      (item) => item.title.toLowerCase() === title.toLowerCase() && item.type === type
+    );
+  }
+
   async function handleAdd(type: MediaType, result: ExternalResult) {
     if (addingId) return;
     setAddingId(result.externalId);
@@ -67,11 +74,11 @@ export default function SearchPage() {
 
   return (
     <div className="px-6 md:px-8 py-10 max-w-3xl mx-auto">
-      <div className="relative mb-8">
-        <SearchIcon size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
+      <div className="flex items-center gap-3 mb-8">
+        <SearchIcon size={20} className="text-ink-faint shrink-0" />
         <input
-          className="input w-full pl-11 py-3.5 text-base"
-          placeholder="Search books, movies, albums, shows, anime…"
+          className="input w-full py-3.5 text-base"
+          placeholder="Search books, movies, albums, shows, anime, manga…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           autoFocus
@@ -99,9 +106,13 @@ export default function SearchPage() {
                   <div className="w-9 h-12 shrink-0 rounded overflow-hidden bg-base-raised relative">
                     {item.coverUrl && <Image src={item.coverUrl} alt="" fill sizes="36px" className="object-cover" />}
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium truncate">{item.title}</div>
                     <div className="text-xs text-ink-faint">{cfg.label}</div>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-green-500 shrink-0">
+                    <CheckCircle size={14} />
+                    <span className="text-xs font-medium">In Library</span>
                   </div>
                 </Link>
               );
@@ -118,34 +129,43 @@ export default function SearchPage() {
           <section key={type} className="mb-8">
             <h2 className="text-xs font-medium text-ink-faint tracking-wide mb-2">{cfg.label.toUpperCase()}</h2>
             <div className="flex flex-col gap-1">
-              {results.map((r) => (
-                <div
-                  key={r.externalId}
-                  className="flex items-center gap-3 py-2.5 -mx-2 px-2 rounded-lg hover:bg-base-raised transition-colors duration-200"
-                >
-                  <div className="w-9 h-12 shrink-0 rounded overflow-hidden bg-base-raised relative">
-                    {r.coverUrl && <Image src={r.coverUrl} alt="" fill sizes="36px" className="object-cover" />}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium truncate">{r.title}</div>
-                    <div className="text-xs text-ink-faint truncate">
-                      {[r.creator, r.year].filter(Boolean).join(" · ")}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleAdd(type, r)}
-                    disabled={addingId !== null}
-                    className="btn-secondary text-xs px-3 py-1.5 shrink-0 disabled:opacity-60"
+              {results.map((r) => {
+                const inLibrary = isInLibrary(r.title, type);
+                return (
+                  <div
+                    key={r.externalId}
+                    className="flex items-center gap-3 py-2.5 -mx-2 px-2 rounded-lg hover:bg-base-raised transition-colors duration-200"
                   >
-                    {addingId === r.externalId ? "Adding…" : "Add"}
-                  </button>
-                </div>
-              ))}
+                    <div className="w-9 h-12 shrink-0 rounded overflow-hidden bg-base-raised relative">
+                      {r.coverUrl && <Image src={r.coverUrl} alt="" fill sizes="36px" className="object-cover" />}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium truncate">{r.title}</div>
+                      <div className="text-xs text-ink-faint truncate">
+                        {[r.creator, r.year].filter(Boolean).join(" · ")}
+                      </div>
+                    </div>
+                    {inLibrary ? (
+                      <div className="flex items-center gap-1.5 text-green-500 shrink-0">
+                        <CheckCircle size={14} />
+                        <span className="text-xs font-medium">In Library</span>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleAdd(type, r)}
+                        disabled={addingId !== null}
+                        className="btn-secondary text-xs px-3 py-1.5 shrink-0 disabled:opacity-60"
+                      >
+                        {addingId === r.externalId ? "Adding…" : "Add"}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         );
       })}
-
     </div>
   );
 }
