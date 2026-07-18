@@ -21,6 +21,43 @@ type StatsResponse = {
 
 const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles, MANGA: BookMarked };
 
+const STATUS_LABELS: Record<ItemStatus, string> = {
+  PLANNED: "Planned",
+  IN_PROGRESS: "In Progress",
+  COMPLETED: "Completed",
+  DROPPED: "Dropped",
+  ON_HOLD: "On Hold",
+  DNF: "DNF",
+};
+
+const STATUS_COLORS: Record<ItemStatus, string> = {
+  PLANNED: "text-ink-faint bg-base-raised",
+  IN_PROGRESS: "text-accent-bright bg-accent/10",
+  COMPLETED: "text-success bg-success/10",
+  DROPPED: "text-error bg-error/10",
+  ON_HOLD: "text-warning bg-warning/10",
+  DNF: "bg-danger-soft text-danger border-[rgba(229,72,77,0.4)]",
+};
+
+function formatDate(date: Date): string {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const targetDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  
+  if (targetDate.getTime() === today.getTime()) {
+    return "Today";
+  } else if (targetDate.getTime() === yesterday.getTime()) {
+    return "Yesterday";
+  } else {
+    return targetDate.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+    });
+  }
+}
+
 export default function DashboardPage() {
   const { data: session } = useSession();
   const [stats, setStats] = useState<StatsResponse | null>(null);
@@ -114,18 +151,26 @@ export default function DashboardPage() {
                     )}
                   </div>
                   <div className="min-w-0 flex-1 flex flex-col justify-center gap-1.5">
-                    <div className="text-[11px] text-ink-faint">{cfg.label}</div>
-                    <div className="text-sm font-medium truncate">{item.title}</div>
-                    {pct != null ? (
-                      <>
-                        <div className="h-1.5 bg-base-raised rounded-full overflow-hidden">
-                          <div className="h-full bg-accent progress-fill" style={{ width: `${pct}%` }} />
-                        </div>
-                        <div className="text-[11px] text-ink-faint">
+                    <div className="flex items-center justify-between">
+                      <div className="text-sm font-medium truncate">{item.title}</div>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full ${STATUS_COLORS[item.status]}`}>
+                        {STATUS_LABELS[item.status]}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <div className="text-[11px] text-ink-faint">{cfg.label}</div>
+                      {pct != null && (
+                        <span className="text-[11px] text-ink-faint shrink-0">
                           {item.progress}/{item.totalUnits} {cfg.unitLabel}
-                        </div>
-                      </>
-                    ) : (
+                        </span>
+                      )}
+                    </div>
+                    {pct != null && (
+                      <div className="h-1.5 bg-base-raised rounded-full overflow-hidden">
+                        <div className="h-full bg-accent progress-fill" style={{ width: `${pct}%` }} />
+                      </div>
+                    )}
+                    {pct == null && (
                       <span className="text-[11px] text-accent-bright">Resume</span>
                     )}
                   </div>
@@ -155,20 +200,39 @@ export default function DashboardPage() {
                   href={`/library/${cfg.slug}/${item.id}`}
                   className="flex items-center gap-3 py-2.5 px-2 -mx-2 rounded-lg hover:bg-base-raised transition-colors duration-200"
                 >
-                  {item.status === "COMPLETED" ? (
-                    <CheckCircle2 size={15} className="text-success shrink-0" />
-                  ) : (
-                    <span className="w-[15px] h-[15px] rounded-full border border-base-border shrink-0" />
-                  )}
-                  <span className="text-xs text-ink-faint w-16 shrink-0">{cfg.label}</span>
-                  <span className="text-sm truncate flex-1">{item.title}</span>
-                  <RatingStars value={item.rating} />
-                  <span className="text-[11px] text-ink-faint w-20 text-right shrink-0">
-                    {new Date(item.updatedAt).toLocaleDateString(undefined, {
-                      month: "short",
-                      day: "numeric",
-                    })}
-                  </span>
+                  <div className="w-10 h-14 shrink-0 rounded-lg overflow-hidden bg-base-raised relative">
+                    {item.coverUrl ? (
+                      <Image src={item.coverUrl} alt="" fill sizes="40px" className="object-cover" />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-ink-faint text-sm font-display">
+                        {cfg.drawerCode}
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm truncate">{item.title}</div>
+                  </div>
+                  
+                  <div className="flex flex-col items-end gap-0.5 shrink-0 min-w-[140px]">
+                    <div className="flex items-center gap-2">
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full ${STATUS_COLORS[item.status]} min-w-[65px] text-center`}>
+                        {STATUS_LABELS[item.status]}
+                      </span>
+                      <span className="text-[11px] text-ink-faint">{cfg.label}</span>
+                    </div>
+                    <span className="text-[11px] text-ink-faint">
+                      {formatDate(new Date(item.updatedAt))}
+                    </span>
+                    {item.rating != null && (
+                      <div className="flex items-center gap-1.5">
+                        <Star size={14} className="text-gold" />
+                        <span className="text-sm font-medium text-ink">
+                          {item.rating}
+                        </span>
+                      </div>
+                    )}
+                  </div>
                 </Link>
               );
             })}
