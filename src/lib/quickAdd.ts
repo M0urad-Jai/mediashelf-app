@@ -1,5 +1,6 @@
 import { MediaType } from "@prisma/client";
 import { ExternalResult } from "@/lib/providers/types";
+import { upgradeCoverUrl } from "@/lib/upgradeCoverUrl";
 
 /**
  * Adds an external search result directly to the library — no review form,
@@ -50,7 +51,7 @@ export async function quickAddItem(type: MediaType, result: ExternalResult): Pro
       notes: null,
       progress: null,
       totalUnits: null,
-      coverUrl: result.coverUrl,
+      coverUrl: upgradeCoverUrl(result.externalSource, result.coverUrl),
       overview: result.overview,
       externalSource: result.externalSource,
       externalId: result.externalId,

@@ -16,6 +16,9 @@ export default function AppearanceTab() {
   const { theme, toggle } = useTheme();
   const { accent, setAccent, fontSize, setFontSize, compactMode, setCompactMode } = usePreferences();
 
+  const sizeIndex = Math.max(0, FONT_SIZES.findIndex((f) => f.id === fontSize));
+  const percent = (sizeIndex / (FONT_SIZES.length - 1)) * 100;
+
   return (
     <div className="flex flex-col gap-6">
       <SectionCard title="Theme">
@@ -48,18 +51,33 @@ export default function AppearanceTab() {
       </SectionCard>
 
       <SectionCard title="Text size">
-        <div className="flex gap-2 flex-wrap max-w-sm">
-          {FONT_SIZES.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => setFontSize(f.id)}
-              className={`px-3 py-2 rounded-lg text-sm transition-colors duration-200 ${
-                fontSize === f.id ? "bg-accent-soft text-accent-bright font-medium" : "btn-secondary"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className="max-w-sm">
+          <input
+            type="range"
+            min={0}
+            max={FONT_SIZES.length - 1}
+            step={1}
+            value={sizeIndex}
+            onChange={(e) => setFontSize(FONT_SIZES[Number(e.target.value)].id)}
+            className="range-slider w-full"
+            style={{
+              background: `linear-gradient(to right, rgb(var(--accent-rgb)) 0%, rgb(var(--accent-rgb)) ${percent}%, rgb(var(--slider-track-rgb)) ${percent}%, rgb(var(--slider-track-rgb)) 100%)`,
+            }}
+            aria-label="Text size"
+          />
+          <div className="flex justify-between mt-2.5">
+            {FONT_SIZES.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setFontSize(f.id)}
+                className={`text-xs transition-colors duration-200 ${
+                  fontSize === f.id ? "text-accent-bright font-medium" : "text-ink-faint hover:text-ink-soft"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
       </SectionCard>
 

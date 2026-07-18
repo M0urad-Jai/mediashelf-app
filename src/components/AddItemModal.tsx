@@ -1,67 +1,83 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import Image from "next/image";
-import { MediaType, ItemStatus } from "@prisma/client";
-import { MEDIA_CONFIG, STATUSES, STATUS_CONFIG } from "@/lib/mediaConfig";
+import { MediaType } from "@prisma/client";
+import { Search, Check, BookOpen, Film, Disc3, Tv, Sparkles, BookMarked } from "lucide-react";
+import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import { ExternalResult } from "@/lib/providers/types";
 import { quickAddItem } from "@/lib/quickAdd";
-import RatingStars from "./RatingStars";
 import { useToast } from "./ToastProvider";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 
-type Step = "search" | "manual";
-
-type FormState = {
-  title: string;
-  creator: string;
-  year: string;
-  genre: string;
-  genres: string;
-  runtimeMinutes: string;
-  status: ItemStatus;
-  rating: number | null;
-  notes: string;
-  progress: string;
-  totalUnits: string;
-  coverUrl: string | null;
-  overview: string | null;
-  externalSource: string | null;
-  externalId: string | null;
-  externalUrl: string | null;
+const TYPE_ICON: Record<MediaType, React.ComponentType<{ size?: number; className?: string }>> = {
+  BOOK: BookOpen,
+  MOVIE: Film,
+  ALBUM: Disc3,
+  SHOW: Tv,
+  ANIME: Sparkles,
+  MANGA: BookMarked,
 };
 
 export default function AddItemModal({
   type,
+  onTypeChange,
   onClose,
   onAdded,
 }: {
   type: MediaType;
+  onTypeChange: (type: MediaType) => void;
   onClose: () => void;
   onAdded: () => void;
 }) {
   const cfg = MEDIA_CONFIG[type];
   const toast = useToast();
-  const [step, setStep] = useState<Step>("search");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<ExternalResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [libraryKeys, setLibraryKeys] = useState<Set<string>>(new Set());
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [mounted, setMounted] = useState(false);
 
   useEscapeKey(onClose, true);
 
-  function set<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((f) => ({ ...f, [key]: value }));
-  }
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Know which external items are already saved for this type, so search
+  // results can be marked "In library" instead of re-adding a duplicate.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`/api/items?type=${type}`);
+        const data = await res.json();
+        if (cancelled) return;
+        const keys = new Set<string>(
+          (data.items || [])
+            .filter((it: { externalSource: string | null; externalId: string | null }) => it.externalSource && it.externalId)
+            .map((it: { externalSource: string; externalId: string }) => `${it.externalSource}:${it.externalId}`)
+        );
+        setLibraryKeys(keys);
+      } catch {
+        // Non-critical — worst case the "in library" badge just doesn't show.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [type]);
 
   useEffect(() => {
-    if (step !== "search") return;
     clearTimeout(debounceRef.current);
     if (!query.trim()) {
       setResults([]);
+      setSearchError(null);
       return;
     }
     debounceRef.current = setTimeout(async () => {
@@ -79,17 +95,29 @@ export default function AddItemModal({
       }
     }, 350);
     return () => clearTimeout(debounceRef.current);
-  }, [query, type, step]);
+  }, [query, type]);
+
+  // Switching media type starts the search over — results from one type
+  // don't make sense to show once you're browsing another.
+  function handleTypeChange(next: MediaType) {
+    onTypeChange(next);
+    setQuery("");
+    setResults([]);
+    setSearchError(null);
+    inputRef.current?.focus();
+  }
 
   // Clicking a search result adds it immediately — no review form, no
-  // asking for year/rating/status/etc. Only "Enter manually" still shows
-  // a form, since there's no external data to fill it in from.
+  // asking for year/rating/status/etc. Already-in-library results are
+  // not clickable at all (see the render below), but guard here too.
   async function handleQuickAdd(r: ExternalResult) {
     if (addingId) return;
+    if (libraryKeys.has(`${r.externalSource}:${r.externalId}`)) return;
     setAddingId(r.externalId);
     const ok = await quickAddItem(type, r);
     if (ok) {
       toast.push(`Added "${r.title}"`, "success");
+      setLibraryKeys((keys) => new Set(keys).add(`${r.externalSource}:${r.externalId}`));
       onAdded();
     } else {
       toast.push("Couldn't add that item", "error");
@@ -97,189 +125,161 @@ export default function AddItemModal({
     }
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.title.trim()) return;
-    setSaving(true);
-    try {
-      const res = await fetch("/api/items", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type,
-          title: form.title.trim(),
-          creator: form.creator.trim() || null,
-          year: form.year ? Number(form.year) : null,
-          genre: form.genre.trim() || null,
-          genres: form.genres.trim() || null,
-          runtimeMinutes: form.runtimeMinutes ? Number(form.runtimeMinutes) : null,
-          status: form.status,
-          rating: form.rating,
-          notes: form.notes.trim() || null,
-          progress: form.progress ? Number(form.progress) : null,
-          totalUnits: form.totalUnits ? Number(form.totalUnits) : null,
-          coverUrl: form.coverUrl,
-          overview: form.overview,
-          externalSource: form.externalSource,
-          externalId: form.externalId,
-          externalUrl: form.externalUrl,
-        }),
-      });
-      if (!res.ok) throw new Error();
-      toast.push(`Added "${form.title.trim()}"`, "success");
-      onAdded();
-    } catch {
-      toast.push("Couldn't add that item", "error");
-      setSaving(false);
-    }
+  function handleImport(source: string) {
+    toast.push(`${source} import isn't set up yet`, "info");
   }
+
 
   const showTmdbHint =
     (type === "MOVIE" || type === "SHOW") && !searching && query.trim() && results.length === 0 && !searchError;
 
-  return (
+  const Icon = TYPE_ICON[type];
+
+  if (!mounted) return null;
+
+  return createPortal(
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50" onClick={onClose}>
       <div
-        className="surface-card rounded-card w-full max-w-lg max-h-[85vh] overflow-hidden flex flex-col"
+        className="bg-[#0f0f10] border border-base-border rounded-2xl w-full max-w-[540px] max-h-[85vh] p-6 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-base-border">
-          <h2 className="font-display text-lg font-semibold">
-            {step === "manual" ? `Add ${cfg.labelSingular.toLowerCase()} manually` : `Add ${cfg.labelSingular.toLowerCase()}`}
-          </h2>
-          <button onClick={onClose} className="text-ink-faint hover:text-ink text-sm" aria-label="Close">
+        {/* Header */}
+        <div className="flex items-start justify-between shrink-0">
+          <h2 className="font-display text-[30px] leading-tight font-bold text-white">Add to Library</h2>
+          <button
+            onClick={onClose}
+            className="text-ink-faint hover:text-ink-soft text-xl leading-none mt-1 transition-colors duration-200"
+            aria-label="Close"
+          >
             ✕
           </button>
         </div>
 
-        <div className="flex px-5 pt-3 gap-1">
-          <TabButton active={step === "search"} onClick={() => setStep("search")}>Search</TabButton>
+        {/* Media type tabs */}
+        <div className="flex flex-wrap gap-2 mt-4 shrink-0">
+          {MEDIA_TYPES.map((t) => (
+            <button
+              key={t}
+              onClick={() => handleTypeChange(t)}
+              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors duration-200 ${
+                t === type
+                  ? "bg-accent text-white"
+                  : "bg-base-raised text-ink-soft hover:bg-base-border hover:text-ink"
+              }`}
+            >
+              {MEDIA_CONFIG[t].label}
+            </button>
+          ))}
         </div>
 
-        {step === "search" && (
-          <div className="flex-1 overflow-y-auto px-5 pb-5 pt-3">
-            <input
-              className="input w-full"
-              placeholder={`Search for a ${cfg.labelSingular.toLowerCase()}…`}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              autoFocus
-            />
+        {/* Search bar */}
+        <div className="relative mt-4 shrink-0">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+          <input
+            ref={inputRef}
+            className="w-full bg-base-raised border border-base-border rounded-xl pl-10 pr-4 py-3 text-sm text-ink placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-accent"
+            placeholder={`Search ${cfg.label.toLowerCase()}...`}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+        </div>
 
-            {searching && <p className="text-ink-faint text-sm mt-4">Searching…</p>}
-            {searchError && <p className="text-danger text-sm mt-4">{searchError}</p>}
-            {showTmdbHint && (
-              <p className="text-ink-faint text-sm mt-4 leading-relaxed">
-                No results — if this keeps happening, make sure{" "}
-                <code className="text-accent-bright">TMDB_API_KEY</code> is set in your{" "}
-                <code>.env</code>. Get a free one at{" "}
-                <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noreferrer" className="text-accent-bright hover:underline">
-                  themoviedb.org
-                </a>
-                , or switch to &quot;Enter manually&quot; above.
+        {/* Content area */}
+        <div className="flex-1 overflow-y-auto mt-3 min-h-[180px]">
+          {query.trim() === "" && (
+            <div className="h-full min-h-[180px] flex flex-col items-center justify-center gap-4 py-8">
+              <div className="w-20 h-20 rounded-full bg-base-raised flex items-center justify-center">
+                <Icon size={30} className="text-ink-faint" />
+              </div>
+              <p className="text-ink-faint text-sm text-center">
+                Search {cfg.label.toLowerCase()} to add
               </p>
-            )}
-
-            <div className="flex flex-col gap-2 mt-3">
-              {results.map((r) => {
-                const isAdding = addingId === r.externalId;
-                return (
-                  <button
-                    key={r.externalId}
-                    onClick={() => handleQuickAdd(r)}
-                    disabled={addingId !== null}
-                    className="flex items-center gap-3 p-2 rounded-lg hover:bg-base-raised text-left transition-colors duration-200 disabled:opacity-60"
-                  >
-                    <div className="w-10 h-14 shrink-0 bg-base-raised rounded overflow-hidden relative">
-                      {r.coverUrl && <Image src={r.coverUrl} alt="" fill sizes="40px" className="object-cover" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-sm font-medium truncate">{r.title}</div>
-                      <div className="text-xs text-ink-faint truncate">
-                        {[r.creator, r.year].filter(Boolean).join(" · ")}
-                      </div>
-                    </div>
-                    {isAdding && <span className="text-xs text-ink-faint shrink-0">Adding…</span>}
-                  </button>
-                );
-              })}
             </div>
+          )}
+
+          {query.trim() !== "" && searching && (
+            <p className="text-ink-faint text-sm mt-4 text-center">Searching…</p>
+          )}
+
+          {searchError && <p className="text-danger text-sm mt-4 text-center">{searchError}</p>}
+
+          {showTmdbHint && (
+            <p className="text-ink-faint text-sm mt-4 leading-relaxed text-center">
+              No results — if this keeps happening, make sure{" "}
+              <code className="text-accent-bright">TMDB_API_KEY</code> is set in your{" "}
+              <code>.env</code>. Get a free one at{" "}
+              <a
+                href="https://www.themoviedb.org/settings/api"
+                target="_blank"
+                rel="noreferrer"
+                className="text-accent-bright hover:underline"
+              >
+                themoviedb.org
+              </a>
+              .
+            </p>
+          )}
+
+          {query.trim() !== "" && !searching && !searchError && results.length === 0 && !showTmdbHint && (
+            <p className="text-ink-faint text-sm mt-4 text-center">No results found.</p>
+          )}
+
+          <div className="flex flex-col gap-2">
+            {results.map((r) => {
+              const isAdding = addingId === r.externalId;
+              const inLibrary = libraryKeys.has(`${r.externalSource}:${r.externalId}`);
+              return (
+                <button
+                  key={r.externalId}
+                  onClick={() => handleQuickAdd(r)}
+                  disabled={addingId !== null || inLibrary}
+                  className={`flex items-center gap-3 p-2 rounded-lg text-left transition-colors duration-200 ${
+                    inLibrary ? "opacity-60 cursor-default" : "hover:bg-base-raised disabled:opacity-60"
+                  }`}
+                >
+                  <div className="w-10 h-14 shrink-0 bg-base-raised rounded overflow-hidden relative">
+                    {r.coverUrl && <Image src={r.coverUrl} alt="" fill sizes="40px" className="object-cover" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium truncate">{r.title}</div>
+                    <div className="text-xs text-ink-faint truncate">
+                      {[r.creator, r.year].filter(Boolean).join(" · ")}
+                    </div>
+                  </div>
+                  {inLibrary ? (
+                    <span className="flex items-center gap-1 text-xs text-accent-bright shrink-0">
+                      <Check size={13} /> In library
+                    </span>
+                  ) : isAdding ? (
+                    <span className="text-xs text-ink-faint shrink-0">Adding…</span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer: import options */}
+        {type === "BOOK" && (
+          <div className="shrink-0 pt-4 mt-4 border-t border-base-border flex items-center gap-2 flex-wrap">
+            <span className="text-sm text-ink-faint">Import from</span>
+            <button
+              onClick={() => handleImport("Goodreads")}
+              className="px-3 py-1.5 rounded-full text-xs font-medium bg-base-raised text-ink-soft hover:bg-base-border hover:text-ink transition-colors duration-200"
+            >
+              Goodreads
+            </button>
+            <button
+              onClick={() => handleImport("StoryGraph")}
+              className="px-3 py-1.5 rounded-full text-xs font-medium bg-base-raised text-ink-soft hover:bg-base-border hover:text-ink transition-colors duration-200"
+            >
+              StoryGraph
+            </button>
           </div>
         )}
-
-        {step === "manual" && (
-          <form onSubmit={handleSave} className="flex-1 overflow-y-auto px-5 pb-5 pt-3 flex flex-col gap-4">
-            <Field label="Title">
-              <input className="input" value={form.title} onChange={(e) => set("title", e.target.value)} required autoFocus />
-            </Field>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label={cfg.creatorLabel}>
-                <input className="input" value={form.creator} onChange={(e) => set("creator", e.target.value)} />
-              </Field>
-              <Field label="Year">
-                <input className="input" type="number" value={form.year} onChange={(e) => set("year", e.target.value)} />
-              </Field>
-            </div>
-            <Field label="Genre">
-              <input className="input" value={form.genre} onChange={(e) => set("genre", e.target.value)} />
-            </Field>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="Status">
-                <select className="input" value={form.status} onChange={(e) => set("status", e.target.value as ItemStatus)}>
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>{STATUS_CONFIG[s].label}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Rating">
-                <RatingStars value={form.rating} onChange={(v) => set("rating", v)} size="md" />
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label={`Progress (${cfg.unitLabel})`}>
-                <input className="input" type="number" value={form.progress} onChange={(e) => set("progress", e.target.value)} />
-              </Field>
-              <Field label={`Total ${cfg.unitLabel}`}>
-                <input className="input" type="number" value={form.totalUnits} onChange={(e) => set("totalUnits", e.target.value)} />
-              </Field>
-            </div>
-            <Field label="Notes">
-              <textarea className="input min-h-[70px] resize-y" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
-            </Field>
-
-            <div className="flex items-center justify-end pt-1">
-              <div className="flex gap-2">
-                <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-                <button type="submit" disabled={saving} className="btn-primary">
-                  {saving ? "Saving…" : "Save"}
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
       </div>
-    </div>
-  );
-}
-
-function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`px-3 py-1.5 text-sm rounded-t-lg border-b-2 transition-colors duration-200 ${
-        active ? "border-accent text-ink" : "border-transparent text-ink-faint hover:text-ink-soft"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-xs text-ink-soft">{label}</span>
-      {children}
-    </label>
+    </div>,
+    document.body
   );
 }

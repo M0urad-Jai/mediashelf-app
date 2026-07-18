@@ -24,6 +24,10 @@ export default function ItemCard({
   const [deleting, setDeleting] = useState(false);
   const hasProgress = item.status === "IN_PROGRESS" && item.progress != null && item.totalUnits;
   const href = `/library/${cfg.slug}/${item.id}`;
+  // Album covers are square — forcing them into the 2:3 poster box used
+  // by books/movies/shows crops/zooms the art. Everything else keeps
+  // the taller poster ratio.
+  const coverAspect = item.type === "ALBUM" ? "aspect-square" : "aspect-[2/3]";
 
   async function handleDelete(e: React.MouseEvent) {
     e.preventDefault();
@@ -78,7 +82,7 @@ export default function ItemCard({
   return (
     <Link href={href} className="group flex flex-col gap-2">
       {/* Poster Image with rounded corners and contour */}
-      <div className="relative aspect-[2/3] bg-base-raised overflow-hidden rounded-lg border border-white/10 transition-all duration-200 group-hover:border-white/30">
+      <div className={`relative ${coverAspect} bg-base-raised overflow-hidden rounded-lg border border-white/10 transition-all duration-200 group-hover:border-white/30`}>
         {item.coverUrl ? (
           <Image
             src={item.coverUrl}

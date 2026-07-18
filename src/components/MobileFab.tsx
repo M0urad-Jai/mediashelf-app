@@ -11,48 +11,29 @@ import { useEscapeKey } from "@/lib/useEscapeKey";
 export default function MobileFab() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [addType, setAddType] = useState<MediaType | null>(null);
+  const [addType, setAddType] = useState<MediaType>(MEDIA_TYPES[0]);
 
   useEscapeKey(() => setOpen(false), open);
-  useEscapeKey(() => setAddType(null), addType !== null);
 
   return (
     <>
       <div className="md:hidden fixed bottom-20 right-4 z-40">
         <button
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpen(true)}
           className="w-14 h-14 rounded-full bg-accent text-white flex items-center justify-center shadow-glow"
           aria-label="Add media"
         >
           <Plus size={22} />
         </button>
-        {open && (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-            <div className="absolute bottom-16 right-0 w-44 surface-card rounded-lg shadow-card py-1.5 z-50">
-              {MEDIA_TYPES.map((type) => (
-                <button
-                  key={type}
-                  onClick={() => {
-                    setAddType(type);
-                    setOpen(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-ink-soft hover:bg-base-raised hover:text-ink"
-                >
-                  Add {MEDIA_CONFIG[type].labelSingular.toLowerCase()}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
       </div>
 
-      {addType && (
+      {open && (
         <AddItemModal
           type={addType}
-          onClose={() => setAddType(null)}
+          onTypeChange={setAddType}
+          onClose={() => setOpen(false)}
           onAdded={() => {
-            setAddType(null);
+            setOpen(false);
             router.push(`/library/${MEDIA_CONFIG[addType].slug}`);
             router.refresh();
           }}

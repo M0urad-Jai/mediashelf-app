@@ -31,15 +31,14 @@ function pageTitle(pathname: string): string {
 export default function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [addType, setAddType] = useState<MediaType | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addType, setAddType] = useState<MediaType>(MEDIA_TYPES[0]);
   const [scrollContainer, setScrollContainer] = useState<HTMLElement | null>(null);
   const { isVisible } = useScrollDirection(scrollContainer);
 
-  useEscapeKey(() => setQuickAddOpen(false), quickAddOpen);
   useEscapeKey(() => setNotifOpen(false), notifOpen);
-  useEscapeKey(() => setAddType(null), addType !== null);
+  useEscapeKey(() => setAddOpen(false), addOpen);
 
   // Find the scroll container
   useEffect(() => {
@@ -93,34 +92,13 @@ export default function Header() {
           <Search size={17} />
         </Link>
 
-        <div className="relative">
-          <button
-            onClick={() => setQuickAddOpen((v) => !v)}
-            className="w-9 h-9 flex items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-bright transition-colors duration-200"
-            aria-label="Quick add"
-          >
-            <Plus size={17} />
-          </button>
-          {quickAddOpen && (
-            <>
-              <div className="fixed inset-0 z-40" onClick={() => setQuickAddOpen(false)} />
-              <div className="absolute right-0 mt-2 w-44 surface-card rounded-lg shadow-card py-1.5 z-50">
-                {MEDIA_TYPES.map((type) => (
-                  <button
-                    key={type}
-                    onClick={() => {
-                      setAddType(type);
-                      setQuickAddOpen(false);
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-ink-soft hover:bg-base-raised hover:text-ink transition-colors duration-200"
-                  >
-                    Add {MEDIA_CONFIG[type].labelSingular.toLowerCase()}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </div>
+        <button
+          onClick={() => setAddOpen(true)}
+          className="w-9 h-9 flex items-center justify-center rounded-lg bg-accent text-white hover:bg-accent-bright transition-colors duration-200"
+          aria-label="Add to library"
+        >
+          <Plus size={17} />
+        </button>
 
         <div className="relative">
           <button
@@ -151,12 +129,13 @@ export default function Header() {
         </div>
       </div>
 
-      {addType && (
+      {addOpen && (
         <AddItemModal
           type={addType}
-          onClose={() => setAddType(null)}
+          onTypeChange={setAddType}
+          onClose={() => setAddOpen(false)}
           onAdded={() => {
-            setAddType(null);
+            setAddOpen(false);
             router.push(`/library/${MEDIA_CONFIG[addType].slug}`);
             router.refresh();
           }}

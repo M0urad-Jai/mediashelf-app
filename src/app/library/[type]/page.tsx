@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useParams, notFound } from "next/navigation";
-import { MediaItem, ItemStatus } from "@prisma/client";
+import { useParams, useRouter, notFound } from "next/navigation";
+import { MediaItem, ItemStatus, MediaType } from "@prisma/client";
 import { LayoutGrid, List } from "lucide-react";
 import { MEDIA_CONFIG, slugToMediaType, STATUSES, STATUS_CONFIG } from "@/lib/mediaConfig";
 import ItemCard from "@/components/ItemCard";
@@ -11,6 +11,7 @@ import EmptyState from "@/components/EmptyState";
 
 export default function LibraryTypePage() {
   const params = useParams<{ type: string }>();
+  const router = useRouter();
   const type = slugToMediaType(params.type);
 
   const [items, setItems] = useState<MediaItem[] | null>(null);
@@ -19,6 +20,7 @@ export default function LibraryTypePage() {
   const [sort, setSort] = useState("-updatedAt");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [addOpen, setAddOpen] = useState(false);
+  const [modalType, setModalType] = useState<MediaType | null>(null);
 
   const load = useCallback(async () => {
     if (!type) return;
@@ -44,7 +46,13 @@ export default function LibraryTypePage() {
           <div className="font-mono text-[10px] tracking-widest text-ink-faint">LIBRARY</div>
           <h1 className="font-display text-3xl font-semibold mt-1">{cfg.label}</h1>
         </div>
-        <button onClick={() => setAddOpen(true)} className="btn-primary">
+        <button
+          onClick={() => {
+            setModalType(type);
+            setAddOpen(true);
+          }}
+          className="btn-primary"
+        >
           + Add {cfg.labelSingular.toLowerCase()}
         </button>
       </header>
@@ -96,7 +104,13 @@ export default function LibraryTypePage() {
       {items === null ? (
         <SkeletonGrid />
       ) : items.length === 0 ? (
-        <EmptyState label={cfg.label} onAdd={() => setAddOpen(true)} />
+        <EmptyState
+          label={cfg.label}
+          onAdd={() => {
+            setModalType(type);
+            setAddOpen(true);
+          }}
+        />
       ) : view === "grid" ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
           {items.map((item) => (
@@ -111,13 +125,19 @@ export default function LibraryTypePage() {
         </div>
       )}
 
-      {addOpen && (
+      {addOpen && modalType && (
         <AddItemModal
-          type={type}
+          type={modalType}
+          onTypeChange={setModalType}
           onClose={() => setAddOpen(false)}
           onAdded={() => {
             setAddOpen(false);
-            load();
+            if (modalType !== type) {
+              router.push(`/library/${MEDIA_CONFIG[modalType].slug}`);
+              router.refresh();
+            } else {
+              load();
+            }
           }}
         />
       )}
