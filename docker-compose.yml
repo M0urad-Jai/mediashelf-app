@@ -11,5 +11,34 @@ services:
     volumes:
       - mediashelf_pgdata:/var/lib/postgresql/data
 
+  # Self-hosted outbound SMTP relay (Postfix) — used for the email
+  # verification workflow instead of a third-party provider like
+  # SendGrid or Mailgun. See README → "Email" for full setup, including
+  # what's needed to actually get mail delivered to providers like Gmail
+  # rather than just leaving the container.
+  mailserver:
+    image: boky/postfix:latest
+    restart: unless-stopped
+    hostname: mail.${MAIL_DOMAIN:-mediashelf.local}
+    environment:
+      # Domain(s) this relay is allowed to send FROM — must match the
+      # domain half of MAIL_FROM in .env, or Postfix will refuse the mail.
+      ALLOWED_SENDER_DOMAINS: ${MAIL_DOMAIN:-mediashelf.local}
+      # Empty = Postfix attempts direct delivery via the recipient's MX
+      # record. That works for quick local testing but most residential/
+      # cloud networks block outbound port 25 and lack the rDNS/SPF/DKIM
+      # reputation Gmail expects, so mail to real Gmail addresses will
+      # often be dropped or spam-foldered. For real delivery, point this
+      # at an SMTP relay you have credentials for, e.g.:
+      #   RELAYHOST=[smtp.your-relay-provider.com]:587
+      RELAYHOST: ${SMTP_RELAYHOST:-}
+      RELAYHOST_USERNAME: ${SMTP_RELAYHOST_USERNAME:-}
+      RELAYHOST_PASSWORD: ${SMTP_RELAYHOST_PASSWORD:-}
+    ports:
+      # Published to the host because the Next app runs on the host
+      # during local dev (same pattern as `db` above), not inside this
+      # compose network. Point SMTP_HOST=localhost, SMTP_PORT=2525 at it.
+      - "2525:25"
+
 volumes:
   mediashelf_pgdata:

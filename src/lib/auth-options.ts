@@ -75,11 +75,15 @@ export const authOptions: NextAuthOptions = {
       if (token.id) {
         const dbUser = await prisma.user.findUnique({
           where: { id: token.id as string },
-          select: { securityStamp: true },
+          select: { securityStamp: true, emailVerified: true },
         });
         if (!dbUser || dbUser.securityStamp !== token.securityStamp) {
           return {};
         }
+        // Re-read every request (this query already ran for the stamp
+        // check above) so verifying an email takes effect immediately,
+        // without needing to sign out and back in.
+        token.emailVerified = dbUser.emailVerified;
       }
       return token;
     },
@@ -88,6 +92,7 @@ export const authOptions: NextAuthOptions = {
         session.user.id = token.id as string;
         session.user.email = (token.email as string) ?? session.user.email;
         session.user.name = (token.name as string) ?? null;
+        session.user.emailVerified = Boolean(token.emailVerified);
       } else {
         // securityStamp mismatch upstream cleared the token — signal an
         // invalid session so the client redirects to /login.

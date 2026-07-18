@@ -24,6 +24,10 @@ async function main() {
       emailHash,
       name: encryptNullable(DEFAULT_USER.name),
       passwordHash,
+      // Seeded for local dev convenience — skip the real verification
+      // email round-trip for the account you log in with immediately.
+      emailVerified: true,
+      emailVerifiedAt: new Date(),
     },
   });
 

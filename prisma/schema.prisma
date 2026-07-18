@@ -62,6 +62,12 @@ model User {
   // codes, same treatment as passwordHash (one-way, no extra encryption
   // needed since the hash itself is opaque).
   totpBackupCodes String?
+  // Email verification (see src/lib/emailVerification.ts). The token
+  // itself is never stored — only a SHA-256 hash of it — so a DB read
+  // alone can't be used to impersonate the verification link.
+  emailVerified           Boolean                  @default(false)
+  emailVerifiedAt         DateTime?
+  emailVerificationTokens EmailVerificationToken[]
   items        MediaItem[]
   collections  Collection[]
   createdAt    DateTime     @default(now())
@@ -137,4 +143,19 @@ model MediaItem {
   @@index([userId, type])
   @@index([userId, status])
   @@index([userId, type, status])
+}
+
+// A verification link is single-use and short-lived. tokenHash is a
+// SHA-256 digest of the random token mailed to the user — looking it up
+// requires knowing the raw token, same principle as password reset links.
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

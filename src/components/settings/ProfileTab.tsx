@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { User as UserIcon, Upload, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { User as UserIcon, Upload } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
+import { useUserProfile } from "@/components/UserProfileProvider";
 import { fileToAvatarDataUrl } from "@/lib/resizeImage";
 import { Field, SectionCard } from "./shared";
 
@@ -10,40 +11,30 @@ const MAX_SOURCE_FILE_SIZE = 8 * 1024 * 1024; // 8MB — the original photo, bef
 
 export default function ProfileTab() {
   const toast = useToast();
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [memberSince, setMemberSince] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { profile, loading, updateProfile } = useUserProfile();
+  const [name, setName] = useState(profile?.name ?? "");
+  const [nameDirty, setNameDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    fetch("/api/profile")
-      .then((r) => r.json())
-      .then((d) => {
-        setName(d.user?.name || "");
-        setEmail(d.user?.email || "");
-        setAvatarUrl(d.user?.avatarUrl || null);
-        setMemberSince(d.user?.createdAt || null);
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  function notifyAvatarChanged(next: string | null) {
-    window.dispatchEvent(new CustomEvent("mediashelf:avatar-updated", { detail: next }));
+  // Keep the input in sync with the shared profile until the user starts
+  // typing — after that, their in-progress edit wins until they save.
+  if (!nameDirty && profile && name !== (profile.name ?? "")) {
+    setName(profile.name ?? "");
   }
 
   async function save() {
     setSaving(true);
-    const res = await fetch("/api/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    setSaving(false);
-    toast.push(res.ok ? "Profile saved" : "Couldn't save", res.ok ? "success" : "error");
+    try {
+      await updateProfile({ name });
+      setNameDirty(false);
+      toast.push("Profile saved", "success");
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Couldn't save", "error");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleAvatarFile(file: File) {
@@ -59,15 +50,7 @@ export default function ProfileTab() {
     setUploadingAvatar(true);
     try {
       const dataUrl = await fileToAvatarDataUrl(file);
-      const res = await fetch("/api/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ avatarUrl: dataUrl }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Couldn't upload photo");
-      setAvatarUrl(data.user.avatarUrl);
-      notifyAvatarChanged(data.user.avatarUrl);
+      await updateProfile({ avatarUrl: dataUrl });
       toast.push("Profile photo updated", "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Couldn't upload photo", "error");
@@ -78,20 +61,17 @@ export default function ProfileTab() {
 
   async function removeAvatar() {
     setUploadingAvatar(true);
-    const res = await fetch("/api/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ avatarUrl: null }),
-    });
-    setUploadingAvatar(false);
-    if (!res.ok) {
+    try {
+      await updateProfile({ avatarUrl: null });
+      toast.push("Profile photo removed", "success");
+    } catch {
       toast.push("Couldn't remove photo", "error");
-      return;
+    } finally {
+      setUploadingAvatar(false);
     }
-    setAvatarUrl(null);
-    notifyAvatarChanged(null);
-    toast.push("Profile photo removed", "success");
   }
+
+  const avatarUrl = profile?.avatarUrl ?? null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -102,7 +82,7 @@ export default function ProfileTab() {
           <div className="flex items-center gap-4">
             <div className="relative group w-20 h-20">
               {/* Gradient border container */}
-              <div className="w-20 h-20 rounded-full p-[2px] bg-gradient-to-r from-accent to-accent-secondary">
+              <div className="w-20 h-20 rounded-full p-[2px] bg-accent-gradient">
                 <div className="w-full h-full rounded-full bg-accent-gradient flex items-center justify-center overflow-hidden">
                   {avatarUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -161,7 +141,14 @@ export default function ProfileTab() {
           <div className="flex flex-col gap-4 max-w-sm">
             <Field label="Display name">
               <div className="flex gap-2">
-                <input className="input flex-1" value={name} onChange={(e) => setName(e.target.value)} />
+                <input
+                  className="input flex-1"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNameDirty(true);
+                  }}
+                />
                 <button onClick={save} disabled={saving} className="btn-primary shrink-0">
                   {saving ? "Saving…" : "Save"}
                 </button>
@@ -169,12 +156,12 @@ export default function ProfileTab() {
             </Field>
 
             <Field label="Email" hint="Email changes aren't supported yet — that would need a verification flow.">
-              <div className="input bg-base-raised text-ink-soft">{email}</div>
+              <div className="input bg-base-raised text-ink-soft">{profile?.email}</div>
             </Field>
 
-            {memberSince && (
+            {profile?.createdAt && (
               <div className="text-[11px] text-ink-faint">
-                Member since {new Date(memberSince).toLocaleDateString(undefined, { year: "numeric", month: "long" })}
+                Member since {new Date(profile.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long" })}
               </div>
             )}
           </div>

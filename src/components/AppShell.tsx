@@ -7,13 +7,14 @@ import Sidebar from "./Sidebar";
 import Header from "./Header";
 import MobileNav from "./MobileNav";
 import MobileFab from "./MobileFab";
+import EmailVerificationBanner from "./EmailVerificationBanner";
 
-const AUTH_ROUTES = ["/login", "/register"];
+const BARE_LAYOUT_ROUTES = ["/login", "/register", "/verify-email"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { status } = useSession();
-  const isAuthRoute = AUTH_ROUTES.includes(pathname);
+  const isBareLayoutRoute = BARE_LAYOUT_ROUTES.includes(pathname);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // This inner div is the real scrolling element now (not window/document),
@@ -23,7 +24,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     scrollRef.current?.scrollTo(0, 0);
   }, [pathname]);
 
-  if (isAuthRoute || status !== "authenticated") {
+  if (isBareLayoutRoute || status !== "authenticated") {
     return <main className="min-h-screen">{children}</main>;
   }
 
@@ -36,6 +37,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         data-scroll-container // This is what the header looks for
       >
         <Header />
+        <EmailVerificationBanner />
         <main className="flex-1 min-w-0 pb-20 md:pb-0">
           <div key={pathname} className="page-fade">
             {children}

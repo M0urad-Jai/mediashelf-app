@@ -20,13 +20,15 @@ chat layer can be dropped on top without restructuring anything.
 
 ```bash
 npm install
-docker compose up -d          # local Postgres
+docker compose up -d          # local Postgres + self-hosted SMTP relay (mailserver)
 cp .env.example .env
 # edit .env:
 #  - NEXTAUTH_SECRET: openssl rand -base64 32
 #  - ENCRYPTION_KEY: openssl rand -base64 32
 #  - BLIND_INDEX_KEY: openssl rand -base64 32
 #  - TMDB_API_KEY: optional but needed for movie/show search (see below)
+#  - SMTP_*: defaults work as-is against the docker-compose mailserver
+#    (see "Email" below for what it takes to actually reach Gmail)
 npm run db:push
 npm run db:seed               # optional — logs in as you@example.com / password123
 npm run dev
@@ -69,18 +71,66 @@ specifically, since even the app itself can never recover the original.
 unrecoverable** — there's no backdoor. Store it somewhere durable (a
 password manager, a secrets vault), not just in a local `.env` file.
 
+## Email
+
+Registration sends a verification link (`src/lib/emailVerification.ts`),
+and a warning banner shows app-wide until it's clicked — see Settings and
+the top of any page while signed in with an unverified address. Mail goes
+out through the `mailserver` service in `docker-compose.yml` (a
+[boky/postfix](https://github.com/bokysan/docker-postfix) container) via
+`nodemailer` (`src/lib/mailer.ts`), not a third-party provider like
+SendGrid or Mailgun.
+
+- **Token**: a random 32-byte value; only its SHA-256 hash is stored
+  (`EmailVerificationToken` in the schema), expires after 24 hours, and
+  is single-use — the same handling as a password-reset link.
+- **Resend**: rate-limited to one email per minute per user
+  (`src/app/api/auth/resend-verification`).
+- **Enforcement**: a persistent banner, not a hard block — unverified
+  users can still use the app. Flipping that to an actual block (e.g.
+  gating write routes behind `session.user.emailVerified`) is a small
+  change in `requireUser.ts` if you want it stricter.
+
+**Getting mail to actually land in a Gmail inbox** — worth being honest
+about: `docker compose up -d` gives you a real Postfix relay that will
+*attempt* delivery, but reliably landing in someone's Gmail inbox needs
+things a bare container can't provide on its own:
+- A domain with correct **SPF** and **DKIM** DNS records for whatever's
+  in `MAIL_FROM`
+- Working **reverse DNS (PTR)** for the sending IP
+- Not sending from an IP with no mail-sending history/reputation
+- Most home/dev networks and many cloud hosts **block outbound port 25**
+  entirely
+
+For local development this mostly doesn't matter — you can read the
+link straight out of the container logs (`docker compose logs -f
+mailserver`) or point `SMTP_HOST`/`SMTP_PORT` at any SMTP debugging tool
+you prefer. For real delivery, set `SMTP_RELAYHOST` (+
+`SMTP_RELAYHOST_USERNAME`/`PASSWORD` in `.env`) to route outbound mail
+through an SMTP relay you already have credentials for and a domain with
+SPF/DKIM set up — this keeps the app's own code and its "self-hosted, not
+a third-party service" mail server unchanged; only the container's
+outbound hop changes.
+
 ## Account
 
 The profile avatar (top right, and bottom of the sidebar) opens a small
-menu with Profile / Settings / Sign out. Settings → Account includes full
-account deletion (password-confirmed, cascades to every item/collection/
-note you own, no recovery window) — standard for a consumer product
-handling personal data.
+menu with Profile / Settings / Sign out. Profile data (display name,
+avatar) has a single source of truth — `UserProfileProvider`
+(`src/components/UserProfileProvider.tsx`) — that the header menu, the
+`/profile` page, and Settings → Profile all read from and write through,
+so a change made in one shows up everywhere else immediately, no page
+reload needed. Settings → Account includes full account deletion
+(password-confirmed, cascades to every item/collection/note you own, no
+recovery window) — standard for a consumer product handling personal
+data.
 
 ## What's in the app
 
-- **Auth & security**: `/login`, `/register`, password change with session
-  invalidation across devices (`/settings` → Security).
+- **Auth & security**: `/login`, `/register` (redirect to the app if
+  you're already signed in), password change with session invalidation
+  across devices, optional TOTP two-factor authentication, and email
+  verification (`/settings` → Security / Account).
 - **Dashboard** (`/`): greeting, per-type counts, "Continue" section for
   in-progress items, recent activity feed.
 - **Library** (`/library`, `/library/[type]`): grid/list toggle, filter by
@@ -107,10 +157,15 @@ handling personal data.
 prisma/schema.prisma            User, MediaItem, Collection, CollectionItem
 src/lib/crypto.ts               AES-256-GCM field encryption + blind index
 src/lib/serialize.ts            Decrypts personal fields before API responses
-src/lib/auth-options.ts         NextAuth config (credentials + JWT)
+src/lib/auth-options.ts         NextAuth config (credentials + JWT + TOTP + resend cooldown)
 src/lib/auth.ts                 getCurrentUserId() — reads the session
 src/lib/requireUser.ts          401 helper used by every API route
-src/middleware.ts               Protects all pages except /login, /register
+src/lib/totp.ts                 TOTP + backup code generation/verification
+src/lib/mailer.ts                nodemailer transport → the mailserver container
+src/lib/emailVerification.ts    Verification token issue/consume/resend
+src/middleware.ts               Redirects: signed-out → /login (protected
+                                 pages), signed-in → / (/login, /register)
+src/components/UserProfileProvider.tsx  Single source of truth for profile data
 src/lib/providers/              One file per metadata source + a dispatcher
 src/lib/findLinks.ts            Builds the "Find it" button target per item
 src/components/ProfileMenu.tsx  Avatar dropdown: Profile / Settings / Sign out

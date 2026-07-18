@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import { User, Settings, LogOut } from "lucide-react";
 import { useEscapeKey } from "@/lib/useEscapeKey";
+import { useUserProfile } from "@/components/UserProfileProvider";
 
 const MENU_WIDTH = 208; // w-52
 const MENU_GAP = 8;
@@ -22,32 +23,13 @@ export default function ProfileMenu({
   menuPosition?: "left" | "right" | "top" | "bottom" | "dynamic";
 }) {
   const { data: session } = useSession();
+  const { profile } = useUserProfile();
   const [internalOpen, setInternalOpen] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const initial = (session?.user?.name || session?.user?.email || "?").slice(0, 1).toUpperCase();
-
-  // Avatar lives in the DB, not the JWT session — a base64 image would be
-  // far too large for a session cookie. Fetched once per mount; ProfileTab
-  // dispatches a "mediashelf:avatar-updated" event after a successful save
-  // so this stays in sync without a full page reload.
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/profile")
-      .then((r) => r.json())
-      .then((d) => { if (!cancelled) setAvatarUrl(d.user?.avatarUrl ?? null); })
-      .catch(() => {});
-    function onAvatarUpdated(e: Event) {
-      setAvatarUrl((e as CustomEvent<string | null>).detail);
-    }
-    window.addEventListener("mediashelf:avatar-updated", onAvatarUpdated);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("mediashelf:avatar-updated", onAvatarUpdated);
-    };
-  }, []);
+  const avatarUrl = profile?.avatarUrl ?? null;
 
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalOpen;
 

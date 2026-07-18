@@ -1,20 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
 import { User as UserIcon } from "lucide-react";
 import { useUserProfile } from "@/components/UserProfileProvider";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import { MediaType } from "@prisma/client";
-import { User as UserIcon } from "lucide-react";
 
-type ProfileUser = { 
-  id: string; 
-  email: string; 
-  name: string | null; 
-  createdAt: string;
-  avatarUrl: string | null;
-};
 type Stats = {
   byType: Record<MediaType, number>;
   total: number;
@@ -55,14 +46,10 @@ export default function ProfilePage() {
   return (
     <div className="px-6 md:px-8 py-8 max-w-2xl mx-auto">
       <div className="flex items-center gap-4 mb-8">
-        <div className="w-16 h-16 rounded-full bg-accent-gradient flex items-center justify-center overflow-hidden shrink-0">
+        <div className="w-16 h-16 rounded-full bg-accent-gradient flex items-center justify-center text-2xl font-semibold text-white overflow-hidden shrink-0">
           {profile.avatarUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={profile.avatarUrl} alt="" className="w-full h-full object-cover" />
-          ) : profile.name || profile.email ? (
-            <span className="text-2xl font-semibold text-white">
-              {(profile.name || profile.email).slice(0, 1).toUpperCase()}
-            </span>
           ) : (
             <UserIcon size={28} className="text-white" />
           )}

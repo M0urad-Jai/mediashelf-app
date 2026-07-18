@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { validatePassword } from "@/lib/auth";
 import { blindIndex, encryptField, encryptNullable } from "@/lib/crypto";
+import { sendVerificationEmail } from "@/lib/emailVerification";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.user.create({
+  const user = await prisma.user.create({
     data: {
       email: encryptField(email),
       emailHash,
@@ -38,6 +39,15 @@ export async function POST(req: NextRequest) {
       passwordHash,
     },
   });
+
+  // Registration succeeds regardless of whether the email send works —
+  // the mail server being briefly unreachable shouldn't block account
+  // creation. The user can always hit "resend" from within the app.
+  try {
+    await sendVerificationEmail({ id: user.id, email, name });
+  } catch (err) {
+    console.error("Failed to send verification email:", err);
+  }
 
   return NextResponse.json({ ok: true }, { status: 201 });
 }
