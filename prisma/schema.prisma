@@ -137,6 +137,14 @@ model MediaItem {
   // than needing a full watch-history table.
   rewatchCount Int @default(0)
 
+  // Full provider payload (cast, crew, images, seasons, editions, staff,
+  // release history — whatever that provider exposes), fetched once via
+  // src/lib/providers/*.ts getRichDetails() and cached here so the detail
+  // page doesn't hit the source API on every view. Refreshed on demand
+  // (see /api/items/[id]/rich-details) or when stale — see RICH_METADATA_TTL.
+  richMetadata          Json?
+  richMetadataFetchedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

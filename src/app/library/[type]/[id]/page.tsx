@@ -22,7 +22,14 @@ import { MEDIA_CONFIG, slugToMediaType, QUEUE_PRIORITIES, QUEUE_CONFIG } from "@
 import { findItLink } from "@/lib/findLinks";
 import RatingStars from "@/components/RatingStars";
 import { useToast } from "@/components/ToastProvider";
-import { CastMember, WatchProviders } from "@/lib/providers/tmdb";
+import TmdbSections from "@/components/detail/TmdbSections";
+import AniListSections from "@/components/detail/AniListSections";
+import OpenLibrarySections from "@/components/detail/OpenLibrarySections";
+import MusicBrainzSections from "@/components/detail/MusicBrainzSections";
+import type { TmdbRichDetails } from "@/lib/providers/tmdb";
+import type { AniListRichDetails } from "@/lib/providers/anilist";
+import type { OpenLibraryRichDetails } from "@/lib/providers/openLibrary";
+import type { MusicBrainzRichDetails } from "@/lib/providers/musicbrainz";
 
 // Which verb group a media type belongs to, so status labels read naturally
 // ("Watched" for a movie, "Read" for a book, "Listened" for an album)
@@ -67,20 +74,20 @@ export default function ItemDetailPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notFoundState, setNotFoundState] = useState(false);
-  const [cast, setCast] = useState<CastMember[]>([]);
-  const [watchProviders, setWatchProviders] = useState<WatchProviders | null>(null);
-  const [imdbUrl, setImdbUrl] = useState<string | null>(null);
+  const [richData, setRichData] = useState<unknown>(null);
+  const [richLoading, setRichLoading] = useState(false);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const [siblings, setSiblings] = useState<SiblingItem[] | null>(null);
   const [rewatchDate, setRewatchDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [loggingRewatch, setLoggingRewatch] = useState(false);
 
-  const loadMediaInfo = useCallback(async () => {
-    const r = await fetch(`/api/items/${params.id}/media-info`);
+  const loadRichDetails = useCallback(async (forceRefresh = false) => {
+    setRichLoading(true);
+    const url = `/api/items/${params.id}/rich-details${forceRefresh ? "?refresh=1" : ""}`;
+    const r = await fetch(url);
     const d = await r.json();
-    setCast(d.cast || []);
-    setWatchProviders(d.watchProviders || null);
-    setImdbUrl(d.imdbUrl || null);
+    setRichData(d.data ?? null);
+    setRichLoading(false);
   }, [params.id]);
 
   const load = useCallback(async () => {
@@ -94,12 +101,12 @@ export default function ItemDetailPage() {
     setItem(data.item);
     setNotes(data.item.notes || "");
     setLoading(false);
-    loadMediaInfo();
-  }, [params.id, loadMediaInfo]);
+  }, [params.id]);
 
   useEffect(() => {
     load();
-  }, [load]);
+    loadRichDetails();
+  }, [load, loadRichDetails]);
 
   // Sibling list (same type, default recency order) for the prev/next nav
   // at the top of the page — reuses the same listing endpoint the library
@@ -152,7 +159,7 @@ export default function ItemDetailPage() {
 
   async function handleRefresh() {
     setRefreshing(true);
-    await load();
+    await Promise.all([load(), loadRichDetails(true)]);
     setRefreshing(false);
     toast.push("Refreshed", "success");
   }
@@ -196,7 +203,6 @@ export default function ItemDetailPage() {
   const link = findItLink(item);
   const genreTags = item.genres ? item.genres.split(",").map((g) => g.trim()).filter(Boolean) : item.genre ? [item.genre] : [];
   const metaLine = [item.year, item.runtimeMinutes ? `${item.runtimeMinutes} min` : null].filter(Boolean).join("  ");
-  const hasWatchData = watchProviders && (watchProviders.stream.length > 0 || watchProviders.rentBuy.length > 0);
   const verbGroup = VERB_GROUP[type];
 
   const currentIndex = siblings?.findIndex((s) => s.id === item.id) ?? -1;
@@ -371,7 +377,7 @@ export default function ItemDetailPage() {
           {item.creator && <p className="text-ink-soft mt-1.5">{item.creator}</p>}
           {metaLine && <p className="text-ink-faint text-sm mt-1">{metaLine}</p>}
 
-          {genreTags.length > 0 && (
+          {!richData && genreTags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-3">
               {genreTags.map((g) => (
                 <span key={g} className="text-xs px-2.5 py-1 rounded-full bg-base-raised text-ink-soft border border-base-border">
@@ -383,57 +389,57 @@ export default function ItemDetailPage() {
 
           <div className="border-t border-base-border my-6" />
 
-          {item.overview && (
-            <div className="mb-6">
-              <h2 className="text-[11px] font-medium tracking-wide text-ink-faint mb-2">PLOT</h2>
-              <p className="text-ink-soft text-sm leading-relaxed">{item.overview}</p>
-            </div>
+          {richData ? (
+            <RichSections item={item} data={richData} />
+          ) : (
+            <>
+              {richLoading && (
+                <div className="flex flex-col gap-3 mb-6">
+                  <div className="skeleton h-4 w-full" />
+                  <div className="skeleton h-4 w-5/6" />
+                  <div className="skeleton h-4 w-2/3" />
+                </div>
+              )}
+              {!richLoading && item.overview && (
+                <div className="mb-6">
+                  <h2 className="text-[11px] font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
+                  <p className="text-ink-soft text-sm leading-relaxed">{item.overview}</p>
+                </div>
+              )}
+            </>
           )}
 
-          {cast.length > 0 && (
-            <div className="mb-6">
-              <h2 className="text-sm font-medium text-ink-soft mb-1.5">Cast</h2>
-              <p className="text-ink-soft text-sm leading-relaxed">{cast.map((c) => c.name).join(", ")}</p>
-            </div>
-          )}
-
-          {hasWatchData && (
-            <div className="mb-6">
-              <h2 className="text-sm font-medium text-ink-soft mb-2">Where to Watch</h2>
-              <div className="flex items-center gap-2 flex-wrap">
-                {[...watchProviders!.stream, ...watchProviders!.rentBuy]
-                  .filter((p, i, arr) => arr.findIndex((x) => x.name === p.name) === i)
-                  .map((p) => (
-                    <div key={p.name} className="w-7 h-7 rounded overflow-hidden bg-base-raised relative border border-base-border" title={p.name}>
-                      {p.logoUrl && <Image src={p.logoUrl} alt={p.name} fill sizes="28px" className="object-cover" />}
-                    </div>
-                  ))}
-                {watchProviders!.link && (
-                  <a
-                    href={watchProviders!.link}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[11px] text-ink-faint hover:text-accent-bright ml-1"
-                  >
-                    via JustWatch
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 mt-2">
             {item.externalUrl ? (
               <LinkPill href={item.externalUrl} label={sourceLabel(item.externalSource)} />
             ) : (
               <LinkPill href={link.url} label={link.label} />
             )}
-            {imdbUrl && <LinkPill href={imdbUrl} label="IMDb" />}
           </div>
         </div>
       </div>
     </div>
   );
+}
+
+function RichSections({ item, data }: { item: MediaItem; data: unknown }) {
+  switch (item.externalSource) {
+    case "TMDB":
+      return <TmdbSections data={data as TmdbRichDetails} itemId={item.id} />;
+    case "ANILIST":
+      return <AniListSections data={data as AniListRichDetails} />;
+    case "OPEN_LIBRARY":
+      return <OpenLibrarySections data={data as OpenLibraryRichDetails} />;
+    case "MUSICBRAINZ":
+      return <MusicBrainzSections data={data as MusicBrainzRichDetails} />;
+    default:
+      return item.overview ? (
+        <div className="mb-6">
+          <h2 className="text-[11px] font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
+          <p className="text-ink-soft text-sm leading-relaxed">{item.overview}</p>
+        </div>
+      ) : null;
+  }
 }
 
 function sourceLabel(externalSource: string | null) {

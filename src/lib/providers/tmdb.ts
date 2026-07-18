@@ -102,63 +102,284 @@ export type WatchProviders = {
   link: string | null;
 };
 
-// Cast credits aren't included in TMDB's search results — this is a
-// separate lookup by the title's own TMDB id, used on the item detail
-// page rather than in search results (where it'd mean one extra API call
-// per result shown).
-export async function getCredits(
-  kind: "movie" | "tv",
-  tmdbId: string
-): Promise<CastMember[]> {
-  const apiKey = process.env.TMDB_API_KEY;
-  if (!apiKey) return [];
+// ---------------------------------------------------------------------
+// Rich details — everything TMDB exposes for a title, in as close to one
+// request as TMDB's API allows. `append_to_response` bundles what would
+// otherwise be 7+ separate endpoint calls (credits, videos, images,
+// keywords, recommendations, similar, external_ids, release
+// certifications, watch providers) into a single response.
+// ---------------------------------------------------------------------
 
-  const res = await fetch(
-    `https://api.themoviedb.org/3/${kind}/${tmdbId}/credits?api_key=${apiKey}`,
-    { next: { revalidate: 86400 } }
-  );
-  if (!res.ok) return [];
-  const data = await res.json();
-  const cast: { name: string; character: string; profile_path: string | null }[] = data.cast ?? [];
+const IMG = {
+  poster: (p: string | null | undefined, size = "w500") => (p ? `https://image.tmdb.org/t/p/${size}${p}` : null),
+  backdrop: (p: string | null | undefined, size = "w1280") => (p ? `https://image.tmdb.org/t/p/${size}${p}` : null),
+  profile: (p: string | null | undefined, size = "w185") => (p ? `https://image.tmdb.org/t/p/${size}${p}` : null),
+  logo: (p: string | null | undefined, size = "w300") => (p ? `https://image.tmdb.org/t/p/${size}${p}` : null),
+};
 
-  return cast.slice(0, 10).map((c) => ({
-    name: c.name,
-    character: c.character,
-    profileUrl: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null,
-  }));
-}
+export type TmdbGenre = { id: number; name: string };
+export type TmdbCompany = { id: number; name: string; logoUrl: string | null; originCountry: string | null };
+export type TmdbCountry = { iso: string; name: string };
+export type TmdbLanguage = { iso: string; name: string };
+export type TmdbCastMember = { id: number; name: string; character: string; profileUrl: string | null; order: number };
+export type TmdbCrewMember = { id: number; name: string; job: string; department: string; profileUrl: string | null };
+export type TmdbVideo = { id: string; key: string; name: string; site: string; type: string; official: boolean; url: string | null };
+export type TmdbImage = { url: string; width: number; height: number; aspectRatio: number; language: string | null };
+export type TmdbKeyword = { id: number; name: string };
+export type TmdbCollection = { id: number; name: string; posterUrl: string | null; backdropUrl: string | null };
+export type TmdbRelatedTitle = { id: number; title: string; posterUrl: string | null; year: number | null; voteAverage: number | null };
+export type TmdbSeasonSummary = { seasonNumber: number; name: string; episodeCount: number; airDate: string | null; posterUrl: string | null; overview: string | null };
+export type TmdbEpisode = { episodeNumber: number; name: string; overview: string | null; airDate: string | null; stillUrl: string | null; runtimeMinutes: number | null; voteAverage: number | null };
+export type TmdbExternalIds = { imdbUrl: string | null; wikidataUrl: string | null; facebookUrl: string | null; instagramUrl: string | null; twitterUrl: string | null };
 
-// Watch-provider data (streaming/rent/buy availability) is sourced from
-// JustWatch via TMDB's API — TMDB's terms require crediting JustWatch and
-// linking to their page for the title, which is exactly what the UI does.
-export async function getWatchProviders(
-  kind: "movie" | "tv",
-  tmdbId: string,
-  region = "US"
-): Promise<WatchProviders> {
-  const apiKey = process.env.TMDB_API_KEY;
-  if (!apiKey) return { stream: [], rentBuy: [], link: null };
+export type TmdbRichDetails = {
+  kind: "movie" | "tv";
+  id: number;
+  title: string;
+  originalTitle: string | null;
+  tagline: string | null;
+  overview: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  releaseDate: string | null;
+  runtimeMinutes: number | null;
+  status: string | null;
+  genres: TmdbGenre[];
+  spokenLanguages: TmdbLanguage[];
+  productionCompanies: TmdbCompany[];
+  productionCountries: TmdbCountry[];
+  budget: number | null;
+  revenue: number | null;
+  certification: string | null;
+  voteAverage: number | null;
+  voteCount: number | null;
+  popularity: number | null;
+  homepage: string | null;
+  directors: TmdbCrewMember[];
+  writers: TmdbCrewMember[];
+  producers: TmdbCrewMember[];
+  cast: TmdbCastMember[];
+  crew: TmdbCrewMember[];
+  collection: TmdbCollection | null;
+  trailers: TmdbVideo[];
+  otherVideos: TmdbVideo[];
+  backdrops: TmdbImage[];
+  posters: TmdbImage[];
+  logos: TmdbImage[];
+  recommendations: TmdbRelatedTitle[];
+  similar: TmdbRelatedTitle[];
+  keywords: TmdbKeyword[];
+  externalIds: TmdbExternalIds;
+  watchProviders: WatchProviders;
+  // TV only
+  seasons: TmdbSeasonSummary[];
+  numberOfSeasons: number | null;
+  numberOfEpisodes: number | null;
+  networks: TmdbCompany[];
+  createdBy: { id: number; name: string; profileUrl: string | null }[];
+  inProduction: boolean | null;
+  originCountry: string[];
+  originalLanguage: string | null;
+};
 
-  const res = await fetch(
-    `https://api.themoviedb.org/3/${kind}/${tmdbId}/watch/providers?api_key=${apiKey}`,
-    { next: { revalidate: 3600 } }
-  );
-  if (!res.ok) return { stream: [], rentBuy: [], link: null };
-  const data = await res.json();
-  const regionData = data.results?.[region];
+function mapWatchProviders(regionData: {
+  flatrate?: { provider_name: string; logo_path: string | null }[];
+  rent?: { provider_name: string; logo_path: string | null }[];
+  buy?: { provider_name: string; logo_path: string | null }[];
+  link?: string;
+} | undefined): WatchProviders {
   if (!regionData) return { stream: [], rentBuy: [], link: null };
-
   const mapProvider = (p: { provider_name: string; logo_path: string | null }): WatchProvider => ({
     name: p.provider_name,
-    logoUrl: p.logo_path ? `https://image.tmdb.org/t/p/w45${p.logo_path}` : null,
+    logoUrl: IMG.logo(p.logo_path, "w92"),
+  });
+  return {
+    stream: (regionData.flatrate ?? []).map(mapProvider),
+    rentBuy: [...(regionData.rent ?? []).map(mapProvider), ...(regionData.buy ?? []).map(mapProvider)].filter(
+      (p, i, arr) => arr.findIndex((x) => x.name === p.name) === i
+    ),
+    link: regionData.link ?? null,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function getRichDetails(kind: "movie" | "tv", tmdbId: string, region = "US"): Promise<TmdbRichDetails | null> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return null;
+
+  const append =
+    kind === "movie"
+      ? "credits,videos,images,keywords,recommendations,similar,external_ids,release_dates,watch/providers"
+      : "credits,videos,images,keywords,recommendations,similar,external_ids,content_ratings,watch/providers";
+
+  const url = `https://api.themoviedb.org/3/${kind}/${tmdbId}?api_key=${apiKey}&append_to_response=${append}&include_image_language=en,null`;
+  const res = await fetch(url, { next: { revalidate: 86400 } });
+  if (!res.ok) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d: any = await res.json();
+
+  const certification: string | null =
+    kind === "movie"
+      ? d.release_dates?.results?.find((r: { iso_3166_1: string }) => r.iso_3166_1 === region)?.release_dates?.find(
+          (rd: { certification: string }) => rd.certification
+        )?.certification ?? null
+      : d.content_ratings?.results?.find((r: { iso_3166_1: string }) => r.iso_3166_1 === region)?.rating ?? null;
+
+  const crew: TmdbCrewMember[] = (d.credits?.crew ?? []).map((c: { id: number; name: string; job: string; department: string; profile_path: string | null }) => ({
+    id: c.id,
+    name: c.name,
+    job: c.job,
+    department: c.department,
+    profileUrl: IMG.profile(c.profile_path),
+  }));
+
+  const videos: TmdbVideo[] = (d.videos?.results ?? []).map((v: { id: string; key: string; name: string; site: string; type: string; official: boolean }) => ({
+    id: v.id,
+    key: v.key,
+    name: v.name,
+    site: v.site,
+    type: v.type,
+    official: v.official,
+    url: v.site === "YouTube" ? `https://www.youtube.com/watch?v=${v.key}` : null,
+  }));
+
+  const mapRelated = (r: { id: number; title?: string; name?: string; poster_path: string | null; release_date?: string; first_air_date?: string; vote_average: number | null }): TmdbRelatedTitle => ({
+    id: r.id,
+    title: r.title || r.name || "Untitled",
+    posterUrl: IMG.poster(r.poster_path, "w185"),
+    year: (r.release_date || r.first_air_date) ? Number((r.release_date || r.first_air_date)!.slice(0, 4)) : null,
+    voteAverage: r.vote_average ?? null,
+  });
+
+  const mapImage = (i: { file_path: string; width: number; height: number; aspect_ratio: number; iso_639_1: string | null }, size: string): TmdbImage => ({
+    url: `https://image.tmdb.org/t/p/${size}${i.file_path}`,
+    width: i.width,
+    height: i.height,
+    aspectRatio: i.aspect_ratio,
+    language: i.iso_639_1,
   });
 
   return {
-    stream: (regionData.flatrate ?? []).map(mapProvider),
-    rentBuy: [
-      ...(regionData.rent ?? []).map(mapProvider),
-      ...(regionData.buy ?? []).map(mapProvider),
-    ].filter((p, i, arr) => arr.findIndex((x) => x.name === p.name) === i), // de-dupe rent+buy overlap
-    link: regionData.link ?? null,
+    kind,
+    id: d.id,
+    title: d.title || d.name || "Untitled",
+    originalTitle: d.original_title || d.original_name || null,
+    tagline: d.tagline || null,
+    overview: d.overview || null,
+    posterUrl: IMG.poster(d.poster_path),
+    backdropUrl: IMG.backdrop(d.backdrop_path),
+    releaseDate: d.release_date || d.first_air_date || null,
+    runtimeMinutes: kind === "movie" ? d.runtime ?? null : d.episode_run_time?.[0] ?? null,
+    status: d.status || null,
+    genres: d.genres ?? [],
+    spokenLanguages: (d.spoken_languages ?? []).map((l: { iso_639_1: string; english_name: string }) => ({ iso: l.iso_639_1, name: l.english_name })),
+    productionCompanies: (d.production_companies ?? []).map((c: { id: number; name: string; logo_path: string | null; origin_country: string }) => ({
+      id: c.id,
+      name: c.name,
+      logoUrl: IMG.logo(c.logo_path),
+      originCountry: c.origin_country || null,
+    })),
+    productionCountries: (d.production_countries ?? []).map((c: { iso_3166_1: string; name: string }) => ({ iso: c.iso_3166_1, name: c.name })),
+    budget: kind === "movie" ? d.budget || null : null,
+    revenue: kind === "movie" ? d.revenue || null : null,
+    certification,
+    voteAverage: d.vote_average ?? null,
+    voteCount: d.vote_count ?? null,
+    popularity: d.popularity ?? null,
+    homepage: d.homepage || null,
+    directors: crew.filter((c) => c.job === "Director"),
+    writers: crew.filter((c) => c.department === "Writing"),
+    producers: crew.filter((c) => c.job === "Producer" || c.job === "Executive Producer"),
+    cast: (d.credits?.cast ?? []).map((c: { id: number; name: string; character: string; profile_path: string | null; order: number }) => ({
+      id: c.id,
+      name: c.name,
+      character: c.character,
+      profileUrl: IMG.profile(c.profile_path),
+      order: c.order,
+    })),
+    crew,
+    collection: d.belongs_to_collection
+      ? {
+          id: d.belongs_to_collection.id,
+          name: d.belongs_to_collection.name,
+          posterUrl: IMG.poster(d.belongs_to_collection.poster_path),
+          backdropUrl: IMG.backdrop(d.belongs_to_collection.backdrop_path),
+        }
+      : null,
+    trailers: videos.filter((v) => v.type === "Trailer" && v.site === "YouTube"),
+    otherVideos: videos.filter((v) => !(v.type === "Trailer" && v.site === "YouTube")),
+    backdrops: (d.images?.backdrops ?? []).slice(0, 20).map((i: never) => mapImage(i, "w780")),
+    posters: (d.images?.posters ?? []).slice(0, 20).map((i: never) => mapImage(i, "w342")),
+    logos: (d.images?.logos ?? []).slice(0, 10).map((i: never) => mapImage(i, "w300")),
+    recommendations: (d.recommendations?.results ?? []).slice(0, 12).map(mapRelated),
+    similar: (d.similar?.results ?? []).slice(0, 12).map(mapRelated),
+    keywords: d.keywords?.keywords ?? d.keywords?.results ?? [],
+    externalIds: {
+      imdbUrl: d.external_ids?.imdb_id ? `https://www.imdb.com/title/${d.external_ids.imdb_id}` : null,
+      wikidataUrl: d.external_ids?.wikidata_id ? `https://www.wikidata.org/wiki/${d.external_ids.wikidata_id}` : null,
+      facebookUrl: d.external_ids?.facebook_id ? `https://facebook.com/${d.external_ids.facebook_id}` : null,
+      instagramUrl: d.external_ids?.instagram_id ? `https://instagram.com/${d.external_ids.instagram_id}` : null,
+      twitterUrl: d.external_ids?.twitter_id ? `https://twitter.com/${d.external_ids.twitter_id}` : null,
+    },
+    watchProviders: mapWatchProviders(d["watch/providers"]?.results?.[region]),
+    seasons: (d.seasons ?? [])
+      .filter((s: { season_number: number }) => s.season_number > 0 || d.seasons.length === 1)
+      .map((s: { season_number: number; name: string; episode_count: number; air_date: string | null; poster_path: string | null; overview: string | null }) => ({
+        seasonNumber: s.season_number,
+        name: s.name,
+        episodeCount: s.episode_count,
+        airDate: s.air_date,
+        posterUrl: IMG.poster(s.poster_path, "w185"),
+        overview: s.overview || null,
+      })),
+    numberOfSeasons: d.number_of_seasons ?? null,
+    numberOfEpisodes: d.number_of_episodes ?? null,
+    networks: (d.networks ?? []).map((c: { id: number; name: string; logo_path: string | null; origin_country: string }) => ({
+      id: c.id,
+      name: c.name,
+      logoUrl: IMG.logo(c.logo_path),
+      originCountry: c.origin_country || null,
+    })),
+    createdBy: (d.created_by ?? []).map((c: { id: number; name: string; profile_path: string | null }) => ({
+      id: c.id,
+      name: c.name,
+      profileUrl: IMG.profile(c.profile_path),
+    })),
+    inProduction: d.in_production ?? null,
+    originCountry: d.origin_country ?? [],
+    originalLanguage: d.original_language ?? null,
   };
+}
+
+// Full episode list for one season — kept separate from getRichDetails
+// (rather than eagerly fetched for every season up front) since a long-
+// running show can have dozens of seasons; the UI fetches this only when
+// the user expands a given season.
+export async function getSeasonDetails(tvId: string, seasonNumber: number): Promise<TmdbEpisode[]> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return [];
+
+  const res = await fetch(`https://api.themoviedb.org/3/tv/${tvId}/season/${seasonNumber}?api_key=${apiKey}`, {
+    next: { revalidate: 86400 },
+  });
+  if (!res.ok) return [];
+  const d = await res.json();
+  type RawEpisode = {
+    episode_number: number;
+    name: string;
+    overview: string | null;
+    air_date: string | null;
+    still_path: string | null;
+    runtime: number | null;
+    vote_average: number | null;
+  };
+  return (d.episodes ?? []).map((e: RawEpisode) => ({
+    episodeNumber: e.episode_number,
+    name: e.name,
+    overview: e.overview || null,
+    airDate: e.air_date,
+    stillUrl: IMG.backdrop(e.still_path, "w300"),
+    runtimeMinutes: e.runtime,
+    voteAverage: e.vote_average,
+  }));
 }

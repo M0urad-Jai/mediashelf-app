@@ -166,8 +166,10 @@ src/lib/emailVerification.ts    Verification token issue/consume/resend
 src/middleware.ts               Redirects: signed-out → /login (protected
                                  pages), signed-in → / (/login, /register)
 src/components/UserProfileProvider.tsx  Single source of truth for profile data
-src/lib/providers/              One file per metadata source + a dispatcher
+src/lib/providers/              One file per metadata source (search + getRichDetails) + a dispatcher
 src/lib/findLinks.ts            Builds the "Find it" button target per item
+src/app/api/items/[id]/rich-details/route.ts  Fetches/caches full provider metadata (see "Item detail page")
+src/components/detail/          One *Sections.tsx per provider + shared.tsx primitives
 src/components/ProfileMenu.tsx  Avatar dropdown: Profile / Settings / Sign out
 src/app/api/items/              CRUD for media items (notes encrypted)
 src/app/api/collections/        CRUD for collections + add/remove items
@@ -181,29 +183,59 @@ src/components/                 Sidebar, Header, ItemCard, AddItemModal, etc.
 
 ## Item detail page
 
-Redesigned around a single centered column (content isn't pinned to the
-left edge of the remaining space — it's centered within it, like this
-chat's message column):
+A single centered column (content isn't pinned to the left edge of the
+remaining space — it's centered within it, like this chat's message
+column), split into two parts:
 
-1. **Header** — cover thumbnail, title, director/creator · year · runtime, genre tags.
-2. **Plot synopsis.**
-3. **Where to Watch** — for movies/shows added via TMDB search, this is
-   *real* streaming/rent/buy availability, fetched live from TMDB's
-   `watch/providers` endpoint (itself sourced from JustWatch — hence the
-   "Data by JustWatch" credit and the link to JustWatch's page for that
-   title, both shown as required by TMDB's terms). For anything else
-   (manual entries, books/albums/anime/manga), this falls back to the
-   generic "find it" search link.
-4. **Interaction panel** — Watch Status, Cast (fetched live from TMDB
-   credits, movies/shows only), Rating, a three-way Queue control
-   (Someday / Normal / Next), and a Notes field.
-5. **More details** (collapsed by default) — progress tracking, source,
-   dates, delete. Still there, just not competing for attention with the
-   panel above.
+1. **Left rail** — your own tracking data: cover, Watch/Read/Listen
+   Status, Rating, Queue priority, Notes, rewatch log, Refresh/Delete.
+   Unaffected by anything below; this is what you'd have even for a
+   manually-entered item with no external source.
+2. **Right column** — as much as the source API exposes, for items added
+   via search. What shows up depends on where the item came from:
+   - **TMDB** (movies/shows): tagline, full overview, genres, a details
+     grid (status, runtime, certification, budget/revenue, rating,
+     popularity, spoken languages, countries), director/writer/producer
+     credits, full cast grid with character names, collection info,
+     season-by-season episode lists (episodes are fetched lazily per
+     season, not all up front), networks/production companies, watch
+     providers, trailers, backdrop/poster/logo galleries, keywords,
+     recommendations, similar titles, and external links (IMDb,
+     Wikidata, homepage, socials).
+   - **AniList** (anime/manga): synopsis, studios, full staff, characters
+     with voice actors, relations (sequels/prequels/adaptations),
+     recommendations, rankings, tags, streaming episode links, trailer,
+     and external links.
+   - **Open Library** (books): description, authors (with bios), subjects
+     (plus people/places/time-period subject indexes), and every edition
+     Open Library has on file (ISBNs, publishers, page counts, formats).
+   - **MusicBrainz** (albums): full tracklist with durations, artist
+     info, labels/catalog numbers, genres/tags, rating, other
+     releases/pressings, and external links.
 
-Runtime and the full genre list (search only returns one genre) are
-fetched once, when you select a movie/show from search results — one
-extra API call at add-time, not per row in the results list.
+   Manually-entered items, or ones from a source without a rich-details
+   integration, just show the stored overview — same as before.
+
+**How it's fetched**: each provider (`src/lib/providers/*.ts`) has a
+`getRichDetails()` that pulls everything in as close to one request as
+that API allows — TMDB's `append_to_response` bundles ~8 endpoints into
+one call; AniList's GraphQL asks for everything in a single query; Open
+Library and MusicBrainz genuinely need a few sequential requests since
+their data is split across separate work/author/edition or
+release-group/release/artist endpoints. The result is cached on the item
+(`MediaItem.richMetadata`, a `Json` column) for a week
+(`RICH_METADATA_TTL_MS` in `src/app/api/items/[id]/rich-details/route.ts`)
+so the detail page doesn't hit the source API on every view — "Refresh"
+forces an immediate re-fetch. Rendering is split one component per
+provider (`src/components/detail/*Sections.tsx`) reading from a handful
+of shared, provider-agnostic primitives (`shared.tsx`: fact grids, person
+grids, poster rows, pill rows) — adding a new provider means writing one
+new `getRichDetails()` + one new `*Sections.tsx`, not touching the others.
+
+Runtime and the full genre list on the *narrow* stored fields (search
+only returns one genre) are still fetched once at add-time, same as
+before — that's separate from the rich-details fetch above, which only
+happens once the item exists and its detail page is opened.
 
 ## Collapsible sidebar
 

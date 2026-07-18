@@ -4,9 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { MediaItem, MediaType, ItemStatus } from "@prisma/client";
-import { BookOpen, Film, Disc3, Tv, Sparkles, BookMarked, Star, CheckCircle2 } from "lucide-react";
+import { BookOpen, Film, Disc3, Tv, Sparkles, BookMarked, Star } from "lucide-react";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
-import RatingStars from "@/components/RatingStars";
 import { useSession } from "next-auth/react";
 
 type StatsResponse = {
@@ -25,8 +24,6 @@ const STATUS_LABELS: Record<ItemStatus, string> = {
   PLANNED: "Planned",
   IN_PROGRESS: "In Progress",
   COMPLETED: "Completed",
-  DROPPED: "Dropped",
-  ON_HOLD: "On Hold",
   DNF: "DNF",
 };
 
@@ -34,9 +31,7 @@ const STATUS_COLORS: Record<ItemStatus, string> = {
   PLANNED: "text-ink-faint bg-base-raised",
   IN_PROGRESS: "text-accent-bright bg-accent/10",
   COMPLETED: "text-success bg-success/10",
-  DROPPED: "text-error bg-error/10",
-  ON_HOLD: "text-warning bg-warning/10",
-  DNF: "bg-danger-soft text-danger border-[rgba(229,72,77,0.4)]",
+  DNF: "bg-danger-soft text-danger",
 };
 
 function formatDate(date: Date): string {
@@ -45,7 +40,7 @@ function formatDate(date: Date): string {
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   const targetDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  
+
   if (targetDate.getTime() === today.getTime()) {
     return "Today";
   } else if (targetDate.getTime() === yesterday.getTime()) {
@@ -209,11 +204,11 @@ export default function DashboardPage() {
                       </div>
                     )}
                   </div>
-                  
+
                   <div className="min-w-0 flex-1">
                     <div className="text-sm truncate">{item.title}</div>
                   </div>
-                  
+
                   <div className="flex flex-col items-end gap-0.5 shrink-0 min-w-[140px]">
                     <div className="flex items-center gap-2">
                       <span className={`text-[10px] px-2 py-0.5 rounded-full ${STATUS_COLORS[item.status]} min-w-[65px] text-center`}>

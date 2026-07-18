@@ -111,3 +111,246 @@ export async function searchAnime(query: string): Promise<ExternalResult[]> {
 export async function searchManga(query: string): Promise<ExternalResult[]> {
   return searchAniList(query, MANGA_QUERY, "manga");
 }
+
+// ---------------------------------------------------------------------
+// Rich details — AniList's GraphQL API lets us ask for essentially
+// everything about a title (studios, full staff, voice actors,
+// characters, relations, recommendations, airing schedule, rankings,
+// stats, external links, trailer, tags) in a single request, unlike
+// TMDB/Open Library/MusicBrainz's REST APIs which need several.
+// ---------------------------------------------------------------------
+
+const DETAILS_QUERY = `
+query ($id: Int) {
+  Media(id: $id) {
+    id
+    title { romaji english native }
+    format
+    status
+    description(asHtml: false)
+    startDate { year month day }
+    endDate { year month day }
+    season
+    seasonYear
+    episodes
+    duration
+    chapters
+    volumes
+    source
+    hashtag
+    countryOfOrigin
+    isAdult
+    genres
+    synonyms
+    averageScore
+    meanScore
+    popularity
+    favourites
+    trending
+    coverImage { extraLarge large medium color }
+    bannerImage
+    trailer { id site thumbnail }
+    tags { name description rank isMediaSpoiler }
+    studios { edges { isMain node { id name siteUrl } } }
+    staff(sort: RELEVANCE, perPage: 15) {
+      edges { role node { id name { full } image { medium } siteUrl } }
+    }
+    characters(sort: ROLE, perPage: 18) {
+      edges {
+        role
+        node { id name { full } image { medium } siteUrl }
+        voiceActors(language: JAPANESE) { id name { full } image { medium } siteUrl }
+      }
+    }
+    relations {
+      edges {
+        relationType
+        node { id title { romaji english } type format coverImage { medium } siteUrl }
+      }
+    }
+    recommendations(sort: RATING_DESC, perPage: 10) {
+      nodes { rating mediaRecommendation { id title { romaji english } coverImage { medium } siteUrl } }
+    }
+    rankings { rank type context year season allTime }
+    stats { scoreDistribution { score amount } statusDistribution { status amount } }
+    externalLinks { site url icon }
+    streamingEpisodes { title thumbnail url site }
+    airingSchedule(perPage: 1, notYetAired: true) { nodes { episode airingAt } }
+    nextAiringEpisode { episode airingAt timeUntilAiring }
+    siteUrl
+  }
+}`;
+
+export type AniListPerson = { id: number; name: string; imageUrl: string | null; siteUrl: string | null; role: string | null };
+export type AniListCharacter = { id: number; name: string; imageUrl: string | null; siteUrl: string | null; role: string; voiceActors: AniListPerson[] };
+export type AniListRelation = { id: number; title: string; type: string; format: string | null; coverUrl: string | null; siteUrl: string | null; relationType: string };
+export type AniListRecommendation = { id: number; title: string; coverUrl: string | null; siteUrl: string | null; rating: number };
+export type AniListTag = { name: string; description: string | null; rank: number; isSpoiler: boolean };
+export type AniListExternalLink = { site: string; url: string; icon: string | null };
+export type AniListStreamingEpisode = { title: string; thumbnailUrl: string | null; url: string; site: string };
+
+export type AniListRichDetails = {
+  id: number;
+  titleRomaji: string;
+  titleEnglish: string | null;
+  titleNative: string | null;
+  synonyms: string[];
+  format: string | null;
+  status: string | null;
+  description: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  episodes: number | null;
+  durationMinutes: number | null;
+  chapters: number | null;
+  volumes: number | null;
+  source: string | null;
+  countryOfOrigin: string | null;
+  isAdult: boolean;
+  genres: string[];
+  averageScore: number | null;
+  meanScore: number | null;
+  popularity: number | null;
+  favourites: number | null;
+  trending: number | null;
+  coverUrl: string | null;
+  coverColor: string | null;
+  bannerUrl: string | null;
+  trailerUrl: string | null;
+  tags: AniListTag[];
+  studios: { id: number; name: string; siteUrl: string; isMain: boolean }[];
+  staff: AniListPerson[];
+  characters: AniListCharacter[];
+  relations: AniListRelation[];
+  recommendations: AniListRecommendation[];
+  rankings: { rank: number; type: string; context: string; year: number | null; season: string | null; allTime: boolean }[];
+  scoreDistribution: { score: number; amount: number }[];
+  statusDistribution: { status: string; amount: number }[];
+  externalLinks: AniListExternalLink[];
+  streamingEpisodes: AniListStreamingEpisode[];
+  nextAiringEpisode: { episode: number; airingAt: number } | null;
+  siteUrl: string;
+};
+
+function formatAniListDate(d: { year: number | null; month: number | null; day: number | null } | null): string | null {
+  if (!d?.year) return null;
+  const parts = [d.year, d.month, d.day].filter((n): n is number => n != null);
+  return parts.map((n, i) => (i === 0 ? String(n) : String(n).padStart(2, "0"))).join("-");
+}
+
+export async function getRichDetails(anilistId: string): Promise<AniListRichDetails | null> {
+  try {
+    const res = await fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: DETAILS_QUERY, variables: { id: Number(anilistId) } }),
+      next: { revalidate: 86400 },
+    });
+    if (!res.ok) return null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const json: any = await res.json();
+    const m = json?.data?.Media;
+    if (!m) return null;
+
+    return {
+      id: m.id,
+      titleRomaji: m.title.romaji,
+      titleEnglish: m.title.english,
+      titleNative: m.title.native,
+      synonyms: m.synonyms ?? [],
+      format: m.format ?? null,
+      status: m.status ?? null,
+      description: m.description ? m.description.replace(/<[^>]+>/g, "") : null,
+      startDate: formatAniListDate(m.startDate),
+      endDate: formatAniListDate(m.endDate),
+      season: m.season ?? null,
+      seasonYear: m.seasonYear ?? null,
+      episodes: m.episodes ?? null,
+      durationMinutes: m.duration ?? null,
+      chapters: m.chapters ?? null,
+      volumes: m.volumes ?? null,
+      source: m.source ?? null,
+      countryOfOrigin: m.countryOfOrigin ?? null,
+      isAdult: !!m.isAdult,
+      genres: m.genres ?? [],
+      averageScore: m.averageScore ?? null,
+      meanScore: m.meanScore ?? null,
+      popularity: m.popularity ?? null,
+      favourites: m.favourites ?? null,
+      trending: m.trending ?? null,
+      coverUrl: m.coverImage?.extraLarge ?? m.coverImage?.large ?? null,
+      coverColor: m.coverImage?.color ?? null,
+      bannerUrl: m.bannerImage ?? null,
+      trailerUrl: m.trailer?.site === "youtube" ? `https://www.youtube.com/watch?v=${m.trailer.id}` : m.trailer?.id ?? null,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      tags: (m.tags ?? []).map((t: any) => ({ name: t.name, description: t.description, rank: t.rank, isSpoiler: t.isMediaSpoiler })),
+      studios: (m.studios?.edges ?? []).map(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (e: any) => ({ id: e.node.id, name: e.node.name, siteUrl: e.node.siteUrl, isMain: e.isMain })
+      ),
+      staff: (m.staff?.edges ?? []).map(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (e: any) => ({ id: e.node.id, name: e.node.name.full, imageUrl: e.node.image?.medium ?? null, siteUrl: e.node.siteUrl, role: e.role })
+      ),
+      characters: (m.characters?.edges ?? []).map(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (e: any) => ({
+          id: e.node.id,
+          name: e.node.name.full,
+          imageUrl: e.node.image?.medium ?? null,
+          siteUrl: e.node.siteUrl,
+          role: e.role,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          voiceActors: (e.voiceActors ?? []).map((va: any) => ({
+            id: va.id,
+            name: va.name.full,
+            imageUrl: va.image?.medium ?? null,
+            siteUrl: va.siteUrl,
+            role: null,
+          })),
+        })
+      ),
+      relations: (m.relations?.edges ?? []).map(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (e: any) => ({
+          id: e.node.id,
+          title: e.node.title.english || e.node.title.romaji,
+          type: e.node.type,
+          format: e.node.format,
+          coverUrl: e.node.coverImage?.medium ?? null,
+          siteUrl: e.node.siteUrl,
+          relationType: e.relationType,
+        })
+      ),
+      recommendations: (m.recommendations?.nodes ?? [])
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .filter((n: any) => n.mediaRecommendation)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .map((n: any) => ({
+          id: n.mediaRecommendation.id,
+          title: n.mediaRecommendation.title.english || n.mediaRecommendation.title.romaji,
+          coverUrl: n.mediaRecommendation.coverImage?.medium ?? null,
+          siteUrl: n.mediaRecommendation.siteUrl,
+          rating: n.rating,
+        })),
+      rankings: m.rankings ?? [],
+      scoreDistribution: m.stats?.scoreDistribution ?? [],
+      statusDistribution: m.stats?.statusDistribution ?? [],
+      externalLinks: m.externalLinks ?? [],
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      streamingEpisodes: (m.streamingEpisodes ?? []).map((s: any) => ({
+        title: s.title,
+        thumbnailUrl: s.thumbnail,
+        url: s.url,
+        site: s.site,
+      })),
+      nextAiringEpisode: m.nextAiringEpisode ? { episode: m.nextAiringEpisode.episode, airingAt: m.nextAiringEpisode.airingAt } : null,
+      siteUrl: m.siteUrl,
+    };
+  } catch (err) {
+    console.error(`AniList rich details failed for id "${anilistId}":`, err);
+    return null;
+  }
+}
