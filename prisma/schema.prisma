@@ -77,6 +77,13 @@ model User {
   items        MediaItem[]
   collections  Collection[]
   calendarEvents CalendarEvent[]
+  // Push notifications for calendar events, delivered via a user-supplied
+  // ntfy (https://ntfy.sh, or a self-hosted instance) server + topic — see
+  // src/lib/ntfy.ts and src/lib/notifications/checkDueEvents.ts.
+  notifyEnabled  Boolean @default(false)
+  ntfyServerUrl  String? // e.g. "https://ntfy.sh" — defaults to that in the UI when unset
+  ntfyTopic      String?
+  ntfyAuthToken  String? // encrypted at rest (AES-256-GCM) — see src/lib/crypto.ts; only needed for protected topics
   createdAt    DateTime     @default(now())
 }
 
@@ -195,6 +202,13 @@ model CalendarEvent {
   episodeNumber Int?
 
   notes String? // encrypted at rest (AES-256-GCM) — see src/lib/crypto.ts
+
+  // Set once a push notification has gone out for this event (see
+  // src/lib/notifications/checkDueEvents.ts), so the same event never
+  // notifies twice. Reset to null when the date is edited (see the PATCH
+  // handler in src/app/api/calendar/[id]/route.ts) so a rescheduled event
+  // can notify again for its new date.
+  notifiedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -8,6 +8,7 @@ import Header from "./Header";
 import MobileNav from "./MobileNav";
 import MobileFab from "./MobileFab";
 import EmailVerificationBanner from "./EmailVerificationBanner";
+import NotificationPoller from "./NotificationPoller";
 
 const BARE_LAYOUT_ROUTES = ["/login", "/register", "/verify-email"];
 
@@ -46,6 +47,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <MobileNav />
       <MobileFab />
+      <NotificationPoller />
     </div>
   );
 }

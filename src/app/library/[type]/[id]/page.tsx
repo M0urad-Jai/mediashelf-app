@@ -66,6 +66,41 @@ const STATUS_ORDER: { value: ItemStatus; icon: typeof Bookmark; color: string }[
 
 type SiblingItem = { id: string; title: string };
 
+// What "mark everything watched" means for a SHOW/ANIME depends on which
+// provider we have rich data from — TMDB gives real season/episode counts,
+// AniList gives one flat episode count. Returns null when we don't have
+// enough info yet (rich data still loading, or a manually-entered item
+// with no episode structure at all) so the caller can fall back to the
+// generic progress/totalUnits-only completion.
+function buildFullyWatchedEpisodeProgress(
+  item: MediaItem,
+  richData: unknown
+): { episodeProgress: Record<string, number[]>; totalEpisodes: number } | null {
+  if (item.externalSource === "TMDB" && richData) {
+    const seasons = (richData as TmdbRichDetails).seasons;
+    if (!seasons || seasons.length === 0) return null;
+    const episodeProgress: Record<string, number[]> = {};
+    let totalEpisodes = 0;
+    for (const s of seasons) {
+      if (s.episodeCount > 0) {
+        episodeProgress[String(s.seasonNumber)] = Array.from({ length: s.episodeCount }, (_, i) => i + 1);
+        totalEpisodes += s.episodeCount;
+      }
+    }
+    return totalEpisodes > 0 ? { episodeProgress, totalEpisodes } : null;
+  }
+  if (item.externalSource === "ANILIST" && richData) {
+    const d = richData as AniListRichDetails;
+    const isManga = d.chapters != null || d.volumes != null;
+    if (isManga || !d.episodes || d.episodes <= 0) return null;
+    return {
+      episodeProgress: { "1": Array.from({ length: d.episodes }, (_, i) => i + 1) },
+      totalEpisodes: d.episodes,
+    };
+  }
+  return null;
+}
+
 export default function ItemDetailPage() {
   const params = useParams<{ type: string; id: string }>();
   const router = useRouter();
@@ -158,10 +193,63 @@ export default function ItemDetailPage() {
     }
   }
 
+  // The top-level status buttons used to only set `status`, which let a
+  // show/movie say "Watched" while its episode checkboxes or progress bar
+  // still showed 0 — the two tracks could silently disagree. Marking
+  // Watched/Completed now also fills in what "all of it" means for the
+  // item's type: every episode in every season for a show/anime (reusing
+  // the same rich provider data the season checkboxes use), or full
+  // progress + a finished date for anything tracked by a single number
+  // (movies, books, manga, albums). Every other status change behaves
+  // exactly as before.
+  async function handleStatusChange(value: ItemStatus) {
+    if (!item) return;
+    if (value !== "COMPLETED") {
+      await patch({ status: value });
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const full = (type === "SHOW" || type === "ANIME") ? buildFullyWatchedEpisodeProgress(item, richData) : null;
+
+    if (full) {
+      await patch({
+        status: "COMPLETED",
+        episodeProgress: full.episodeProgress,
+        progress: full.totalEpisodes,
+        totalUnits: full.totalEpisodes,
+        finishedAt: item.finishedAt ?? today,
+      });
+    } else {
+      await patch({
+        status: "COMPLETED",
+        ...(item.totalUnits != null ? { progress: item.totalUnits } : {}),
+        finishedAt: item.finishedAt ?? today,
+      });
+    }
+  }
+
   async function logRewatch() {
     if (!item) return;
     setLoggingRewatch(true);
     await patch({ finishedAt: rewatchDate, rewatchCount: (item.rewatchCount ?? 0) + 1 }, true);
+    // Also drop a REWATCH entry on the calendar so re-watches show up
+    // there alongside upcoming releases/episodes, not just on this item's
+    // own history. Best-effort — a failure here shouldn't block the log.
+    try {
+      await fetch("/api/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: item.title,
+          type: "REWATCH",
+          date: rewatchDate,
+          mediaItemId: item.id,
+        }),
+      });
+    } catch {
+      // Non-critical — the rewatch itself was still logged on the item.
+    }
     setLoggingRewatch(false);
     toast.push("Logged", "success");
   }
@@ -389,7 +477,7 @@ export default function ItemDetailPage() {
                     return (
                       <button
                         key={value}
-                        onClick={() => patch({ status: value })}
+                        onClick={() => handleStatusChange(value)}
                         className="flex flex-col items-center gap-1.5 flex-1 group"
                       >
                         <span

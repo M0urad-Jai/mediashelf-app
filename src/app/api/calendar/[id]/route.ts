@@ -32,6 +32,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     const date = new Date(body.date);
     if (Number.isNaN(date.getTime())) return NextResponse.json({ error: "Invalid date" }, { status: 400 });
     data.date = date;
+    // A new date means "due" is a fresh question — let it notify again.
+    data.notifiedAt = null;
   }
   if ("type" in body && Object.values(CalendarEventType).includes(body.type)) data.type = body.type;
   if ("mediaItemId" in body) {

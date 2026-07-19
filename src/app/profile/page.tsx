@@ -63,6 +63,25 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      <div className="surface-card rounded-card p-5 mb-6">
+        <h2 className="text-sm font-medium text-ink-soft mb-3">Display name</h2>
+        <div className="flex gap-2 max-w-sm">
+          <input
+            className="input flex-1"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameDirty(true);
+            }}
+            placeholder="Your name"
+          />
+          <button onClick={saveName} disabled={saving} className="btn-primary">{saving ? "Saving…" : "Save"}</button>
+        </div>
+        <p className="text-ink-faint text-xs mt-2">
+          For your profile photo, head to Settings → Profile.
+        </p>
+      </div>
+
       {stats && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6">
