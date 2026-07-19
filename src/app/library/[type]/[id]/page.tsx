@@ -17,6 +17,7 @@ import {
   XCircle,
   RefreshCw,
   MessageCircle,
+  ImagePlus,
 } from "lucide-react";
 import { MEDIA_CONFIG, slugToMediaType, QUEUE_PRIORITIES, QUEUE_CONFIG } from "@/lib/mediaConfig";
 import { findItLink } from "@/lib/findLinks";
@@ -26,6 +27,9 @@ import TmdbSections from "@/components/detail/TmdbSections";
 import AniListSections from "@/components/detail/AniListSections";
 import OpenLibrarySections from "@/components/detail/OpenLibrarySections";
 import MusicBrainzSections from "@/components/detail/MusicBrainzSections";
+import PosterPickerModal from "@/components/detail/PosterPickerModal";
+import RelatedAddDialog from "@/components/detail/RelatedAddDialog";
+import type { RelatedItemRef } from "@/components/detail/shared";
 import type { TmdbRichDetails } from "@/lib/providers/tmdb";
 import type { AniListRichDetails } from "@/lib/providers/anilist";
 import type { OpenLibraryRichDetails } from "@/lib/providers/openLibrary";
@@ -80,6 +84,11 @@ export default function ItemDetailPage() {
   const [siblings, setSiblings] = useState<SiblingItem[] | null>(null);
   const [rewatchDate, setRewatchDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [loggingRewatch, setLoggingRewatch] = useState(false);
+  const [posterPickerOpen, setPosterPickerOpen] = useState(false);
+  const [posterFading, setPosterFading] = useState(false);
+  const [openingRelated, setOpeningRelated] = useState(false);
+  const [pendingRelated, setPendingRelated] = useState<RelatedItemRef | null>(null);
+  const [addingRelated, setAddingRelated] = useState(false);
 
   const loadRichDetails = useCallback(async (forceRefresh = false) => {
     setRichLoading(true);
@@ -164,6 +173,75 @@ export default function ItemDetailPage() {
     toast.push("Refreshed", "success");
   }
 
+  async function handleSelectPoster(url: string) {
+    if (!item || url === item.coverUrl) return;
+    setPosterFading(true);
+    await patch({ coverUrl: url }, true);
+    // Brief fade lets the swap read as a transition rather than a jump-cut.
+    setTimeout(() => setPosterFading(false), 200);
+  }
+
+  // Clicking a recommended/similar/related title never adds it silently.
+  // If it's already in the library, just open it — nothing to confirm.
+  // Otherwise, ask first (setPendingRelated opens the confirmation
+  // dialog) and only create it once the user explicitly clicks Add.
+  async function handleOpenRelated(ref: RelatedItemRef) {
+    if (openingRelated) return;
+    setOpeningRelated(true);
+    try {
+      const params = new URLSearchParams({ externalSource: ref.externalSource, externalId: ref.externalId });
+      const res = await fetch(`/api/items/find-or-create?${params}`);
+      const data = await res.json();
+      if (res.ok && data.item) {
+        router.push(`/library/${MEDIA_CONFIG[data.item.type as MediaType].slug}/${data.item.id}`);
+        return;
+      }
+      setPendingRelated(ref);
+    } catch {
+      toast.push("Couldn't check that title", "error");
+    } finally {
+      setOpeningRelated(false);
+    }
+  }
+
+  async function confirmAddRelated() {
+    if (!pendingRelated || addingRelated) return;
+    setAddingRelated(true);
+    try {
+      const res = await fetch("/api/items/find-or-create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pendingRelated),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.item) {
+        toast.push("Couldn't add that title", "error");
+        return;
+      }
+      setPendingRelated(null);
+      router.push(`/library/${MEDIA_CONFIG[data.item.type as MediaType].slug}/${data.item.id}`);
+    } finally {
+      setAddingRelated(false);
+    }
+  }
+
+  // Keeps the generic progress/totalUnits fields (used by the dashboard's
+  // "Continue" progress bar and everywhere else in the app that shows
+  // simple X/Y progress) in sync with the detailed per-episode tracking
+  // below, so nothing else needs its own special case for shows/anime.
+  async function updateEpisodeProgress(next: Record<string, number[]>, totalEpisodes: number | null) {
+    if (!item) return;
+    const watched = Object.values(next).reduce((sum, arr) => sum + arr.length, 0);
+    await patch(
+      {
+        episodeProgress: next,
+        progress: watched,
+        totalUnits: totalEpisodes ?? item.totalUnits,
+      },
+      true
+    );
+  }
+
   function askLibrarian() {
     toast.push("The AI librarian isn't built yet — coming in a future update.", "info");
   }
@@ -204,6 +282,8 @@ export default function ItemDetailPage() {
   const genreTags = item.genres ? item.genres.split(",").map((g) => g.trim()).filter(Boolean) : item.genre ? [item.genre] : [];
   const metaLine = [item.year, item.runtimeMinutes ? `${item.runtimeMinutes} min` : null].filter(Boolean).join("  ");
   const verbGroup = VERB_GROUP[type];
+  const posterCandidates = getPosterCandidates(item, richData);
+  const backdropUrl = getBackdropUrl(item, richData);
 
   const currentIndex = siblings?.findIndex((s) => s.id === item.id) ?? -1;
   const nextSibling = siblings && currentIndex >= 0 ? siblings[currentIndex - 1] : undefined; // desc order: index-1 is more recent/"next"
@@ -212,38 +292,73 @@ export default function ItemDetailPage() {
   const adjacentIsNext = !!nextSibling;
 
   return (
-    <div className="px-6 py-10 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-8 gap-4">
-        <Link href={`/library/${cfg.slug}`} className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 shrink-0">
-          ← Back to {cfg.label}
-        </Link>
-        {adjacentLink && (
-          <Link
-            href={`/library/${cfg.slug}/${adjacentLink.id}`}
-            className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 min-w-0 truncate"
-          >
-            {!adjacentIsNext && <ChevronLeft size={15} className="shrink-0" />}
-            <span className="truncate">{adjacentLink.title}</span>
-            {adjacentIsNext && <ChevronRight size={15} className="shrink-0" />}
-          </Link>
+    <div className="relative">
+      {/* Backdrop hero — spans the top of the page behind the nav/poster/
+          title. -z-10 guarantees it paints behind normal-flow content
+          regardless of DOM order, so no explicit z-index is needed below. */}
+      <div className="absolute inset-x-0 top-0 h-[320px] md:h-[380px] -z-10 overflow-hidden pointer-events-none">
+        {backdropUrl && (
+          <Image
+            key={backdropUrl}
+            src={backdropUrl}
+            alt=""
+            fill
+            sizes="100vw"
+            priority
+            className="object-cover scale-110 blur-2xl opacity-40"
+          />
         )}
+        <div className="absolute inset-0 bg-gradient-to-b from-base/20 via-base/80 to-base" />
+        <div className="absolute inset-0 backdrop-blur-[2px]" />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-start">
-        {/* Left rail — poster + all interaction controls */}
-        <div className="flex flex-col gap-3 lg:sticky lg:top-6">
-          <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden bg-base-raised border border-base-border">
-            {item.coverUrl ? (
-              <Image src={item.coverUrl} alt="" fill sizes="280px" className="object-cover" />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <span className="font-display text-4xl text-ink-faint">{cfg.drawerCode}</span>
-              </div>
-            )}
-          </div>
+      <div className="relative px-6 py-10 max-w-6xl mx-auto">
+        <div className="flex items-center justify-between mb-8 gap-4">
+          <Link href={`/library/${cfg.slug}`} className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 shrink-0">
+            ← Back to {cfg.label}
+          </Link>
+          {adjacentLink && (
+            <Link
+              href={`/library/${cfg.slug}/${adjacentLink.id}`}
+              className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 min-w-0 truncate"
+            >
+              {!adjacentIsNext && <ChevronLeft size={15} className="shrink-0" />}
+              <span className="truncate">{adjacentLink.title}</span>
+              {adjacentIsNext && <ChevronRight size={15} className="shrink-0" />}
+            </Link>
+          )}
+        </div>
 
-          <section className="surface-card rounded-card p-4">
-            <h2 className="text-xs font-medium text-ink-soft mb-3">
+        <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-start">
+          {/* Left rail — poster + all interaction controls */}
+          <div className="flex flex-col gap-3 lg:sticky lg:top-6">
+            <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden bg-base-raised border border-base-border shadow-lg group">
+              {item.coverUrl ? (
+                <Image
+                  src={item.coverUrl}
+                  alt=""
+                  fill
+                  sizes="280px"
+                  className={`object-cover transition-opacity duration-200 ${posterFading ? "opacity-0" : "opacity-100"}`}
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center">
+                  <span className="font-display text-4xl text-ink-faint">{cfg.drawerCode}</span>
+                </div>
+              )}
+              {posterCandidates.length > 1 && (
+                <button
+                  onClick={() => setPosterPickerOpen(true)}
+                  className="absolute top-2 left-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/70 text-white text-xs font-medium opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+                >
+                  <ImagePlus size={13} />
+                  Change
+                </button>
+              )}
+            </div>
+
+            <section className="surface-card rounded-card p-4">
+              <h2 className="text-xs font-medium text-ink-soft mb-3">
               {verbGroup === "watch" ? "Watch Status" : verbGroup === "read" ? "Read Status" : "Listen Status"}
             </h2>
             <div className="flex justify-between gap-1">
@@ -390,7 +505,13 @@ export default function ItemDetailPage() {
           <div className="border-t border-base-border my-6" />
 
           {richData ? (
-            <RichSections item={item} data={richData} />
+            <RichSections
+              item={item}
+              data={richData}
+              onOpenRelated={handleOpenRelated}
+              episodeProgress={(item.episodeProgress as Record<string, number[]> | null) ?? {}}
+              onEpisodeProgressChange={updateEpisodeProgress}
+            />
           ) : (
             <>
               {richLoading && (
@@ -417,17 +538,63 @@ export default function ItemDetailPage() {
             )}
           </div>
         </div>
+        </div>
       </div>
+
+      {posterPickerOpen && (
+        <PosterPickerModal
+          posters={posterCandidates}
+          currentUrl={item.coverUrl}
+          onSelect={handleSelectPoster}
+          onClose={() => setPosterPickerOpen(false)}
+        />
+      )}
+
+      {pendingRelated && (
+        <RelatedAddDialog
+          item={pendingRelated}
+          busy={addingRelated}
+          onConfirm={confirmAddRelated}
+          onCancel={() => setPendingRelated(null)}
+        />
+      )}
     </div>
   );
 }
 
-function RichSections({ item, data }: { item: MediaItem; data: unknown }) {
+function RichSections({
+  item,
+  data,
+  onOpenRelated,
+  episodeProgress,
+  onEpisodeProgressChange,
+}: {
+  item: MediaItem;
+  data: unknown;
+  onOpenRelated: (ref: RelatedItemRef) => void;
+  episodeProgress: Record<string, number[]>;
+  onEpisodeProgressChange: (next: Record<string, number[]>, totalEpisodes: number | null) => void;
+}) {
   switch (item.externalSource) {
     case "TMDB":
-      return <TmdbSections data={data as TmdbRichDetails} itemId={item.id} />;
+      return (
+        <TmdbSections
+          data={data as TmdbRichDetails}
+          itemId={item.id}
+          onOpenRelated={onOpenRelated}
+          episodeProgress={episodeProgress}
+          onEpisodeProgressChange={onEpisodeProgressChange}
+        />
+      );
     case "ANILIST":
-      return <AniListSections data={data as AniListRichDetails} />;
+      return (
+        <AniListSections
+          data={data as AniListRichDetails}
+          onOpenRelated={onOpenRelated}
+          episodeProgress={episodeProgress}
+          onEpisodeProgressChange={onEpisodeProgressChange}
+        />
+      );
     case "OPEN_LIBRARY":
       return <OpenLibrarySections data={data as OpenLibraryRichDetails} />;
     case "MUSICBRAINZ":
@@ -440,6 +607,46 @@ function RichSections({ item, data }: { item: MediaItem; data: unknown }) {
         </div>
       ) : null;
   }
+}
+
+// All poster art the current provider has on file for this item, deduped,
+// current cover first — used to populate the poster picker modal. Only
+// TMDB (posters array) and Open Library (per-edition covers) realistically
+// have more than one; AniList/MusicBrainz just have the one cover, so the
+// picker button hides itself when this resolves to a single entry.
+function getPosterCandidates(item: MediaItem, richData: unknown): string[] {
+  const urls: string[] = [];
+  const add = (u: string | null | undefined) => {
+    if (u && !urls.includes(u)) urls.push(u);
+  };
+
+  add(item.coverUrl);
+
+  if (item.externalSource === "TMDB" && richData) {
+    (richData as TmdbRichDetails).posters.forEach((p) => add(p.url));
+  } else if (item.externalSource === "OPEN_LIBRARY" && richData) {
+    const d = richData as OpenLibraryRichDetails;
+    add(d.coverUrl);
+    d.editions.forEach((e) => add(e.coverUrl));
+  }
+
+  return urls;
+}
+
+// The image used for the hero backdrop band. Movies/shows/anime use a
+// real backdrop/banner from the provider; everything else (and anything
+// without one) falls back to the item's own cover art, blurred — an
+// ambient glow rather than no backdrop at all.
+function getBackdropUrl(item: MediaItem, richData: unknown): string | null {
+  if (item.externalSource === "TMDB" && richData) {
+    const d = richData as TmdbRichDetails;
+    return d.backdropUrl || d.backdrops[0]?.url || item.coverUrl;
+  }
+  if (item.externalSource === "ANILIST" && richData) {
+    const d = richData as AniListRichDetails;
+    return d.bannerUrl || item.coverUrl;
+  }
+  return item.coverUrl;
 }
 
 function sourceLabel(externalSource: string | null) {

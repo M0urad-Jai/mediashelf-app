@@ -1,13 +1,13 @@
 "use client";
 
-import { Section, Prose, PillRow, FactGrid, Fact, PersonGrid, ExternalLinksRow } from "./shared";
+import { Section, Prose, PillRow, Fact, PersonRow, ExternalLinksRow, InfoPanel } from "./shared";
 import type { OpenLibraryRichDetails } from "@/lib/providers/openLibrary";
 
 export default function OpenLibrarySections({ data }: { data: OpenLibraryRichDetails }) {
   const facts: Fact[] = [
     { label: "First published", value: data.firstPublishDate },
     { label: "Editions", value: data.editionCount || null },
-    { label: "Subjects", value: data.subjects.length },
+    { label: "Subjects", value: data.subjects.length || null },
   ];
 
   const externalLinks = [
@@ -25,7 +25,7 @@ export default function OpenLibrarySections({ data }: { data: OpenLibraryRichDet
 
       {data.authors.length > 0 && (
         <Section title="Author(s)">
-          <PersonGrid people={data.authors.map((a) => ({ name: a.name, subtitle: a.birthDate ? `b. ${a.birthDate}` : null, imageUrl: a.photoUrl, href: a.url }))} />
+          <PersonRow people={data.authors.map((a) => ({ name: a.name, subtitle: a.birthDate ? `b. ${a.birthDate}` : null, imageUrl: a.photoUrl, href: a.url }))} />
           {data.authors.some((a) => a.bio) && (
             <div className="flex flex-col gap-3 mt-4">
               {data.authors.filter((a) => a.bio).map((a) => (
@@ -40,7 +40,7 @@ export default function OpenLibrarySections({ data }: { data: OpenLibraryRichDet
       )}
 
       <Section title="Details">
-        <FactGrid facts={facts} />
+        <InfoPanel facts={facts} />
       </Section>
 
       {data.subjects.length > 0 && (
@@ -76,26 +76,28 @@ export default function OpenLibrarySections({ data }: { data: OpenLibraryRichDet
 
       {data.editions.length > 0 && (
         <Section title={`Editions (${data.editionCount})`}>
-          <div className="flex flex-col gap-2">
+          <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1">
             {data.editions.map((e) => (
-              <div key={e.key} className="surface-card rounded-card p-3 flex gap-3">
-                {e.coverUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={e.coverUrl} alt="" className="w-10 h-14 rounded object-cover shrink-0 bg-base-raised" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-ink truncate">{e.title || data.title}</div>
-                  <div className="text-[11px] text-ink-faint flex flex-wrap gap-x-2">
-                    {e.publishDate && <span>{e.publishDate}</span>}
-                    {e.publishers.length > 0 && <span>{e.publishers.join(", ")}</span>}
-                    {e.format && <span>{e.format}</span>}
-                    {e.pageCount && <span>{e.pageCount}p</span>}
-                    {e.languages.length > 0 && <span>{e.languages.join(", ")}</span>}
-                  </div>
-                  {(e.isbn13 || e.isbn10) && (
-                    <div className="text-[10px] text-ink-faint mt-0.5">ISBN {e.isbn13 || e.isbn10}</div>
+              <div key={e.key} className="surface-card rounded-card p-3 flex flex-col gap-2 w-[180px] shrink-0">
+                <div className="flex gap-2.5">
+                  {e.coverUrl && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={e.coverUrl} alt="" className="w-10 h-14 rounded object-cover shrink-0 bg-base-raised" />
                   )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium text-ink truncate">{e.title || data.title}</div>
+                    <div className="text-[11px] text-ink-faint">{e.publishDate}</div>
+                  </div>
                 </div>
+                <div className="text-[11px] text-ink-faint flex flex-wrap gap-x-2">
+                  {e.publishers.length > 0 && <span className="truncate">{e.publishers.join(", ")}</span>}
+                  {e.format && <span>{e.format}</span>}
+                  {e.pageCount && <span>{e.pageCount}p</span>}
+                  {e.languages.length > 0 && <span>{e.languages.join(", ")}</span>}
+                </div>
+                {(e.isbn13 || e.isbn10) && (
+                  <div className="text-[10px] text-ink-faint">ISBN {e.isbn13 || e.isbn10}</div>
+                )}
               </div>
             ))}
           </div>

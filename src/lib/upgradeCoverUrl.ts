@@ -20,9 +20,12 @@ export function upgradeCoverUrl(
 
   switch (source) {
     case "TMDB":
-      // w342 (search) -> w780. TMDB also serves w500/w1280/original, but
-      // w780 is plenty for a poster card without pulling multi-MB images.
-      return coverUrl.replace("/t/p/w342", "/t/p/w780");
+      // Matches whatever size tier the URL came in at — w185 from
+      // recommendations/similar, w342 from search, w500 from rich
+      // details — and bumps all of them to the same w780 tier search
+      // results already get. TMDB also serves w1280/original, but w780
+      // is plenty for a poster card without pulling multi-MB images.
+      return coverUrl.replace(/\/t\/p\/w\d+\//, "/t/p/w780/");
 
     case "OPEN_LIBRARY":
       // -M (medium, search) -> -L (large).

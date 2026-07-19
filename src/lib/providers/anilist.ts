@@ -165,11 +165,11 @@ query ($id: Int) {
     relations {
       edges {
         relationType
-        node { id title { romaji english } type format coverImage { medium } siteUrl }
+        node { id title { romaji english } type format coverImage { extraLarge large medium } siteUrl }
       }
     }
     recommendations(sort: RATING_DESC, perPage: 10) {
-      nodes { rating mediaRecommendation { id title { romaji english } coverImage { medium } siteUrl } }
+      nodes { rating mediaRecommendation { id title { romaji english } coverImage { extraLarge large medium } siteUrl } }
     }
     rankings { rank type context year season allTime }
     stats { scoreDistribution { score amount } statusDistribution { status amount } }
@@ -319,7 +319,7 @@ export async function getRichDetails(anilistId: string): Promise<AniListRichDeta
           title: e.node.title.english || e.node.title.romaji,
           type: e.node.type,
           format: e.node.format,
-          coverUrl: e.node.coverImage?.medium ?? null,
+          coverUrl: e.node.coverImage?.extraLarge ?? e.node.coverImage?.large ?? e.node.coverImage?.medium ?? null,
           siteUrl: e.node.siteUrl,
           relationType: e.relationType,
         })
@@ -331,7 +331,8 @@ export async function getRichDetails(anilistId: string): Promise<AniListRichDeta
         .map((n: any) => ({
           id: n.mediaRecommendation.id,
           title: n.mediaRecommendation.title.english || n.mediaRecommendation.title.romaji,
-          coverUrl: n.mediaRecommendation.coverImage?.medium ?? null,
+          coverUrl:
+            n.mediaRecommendation.coverImage?.extraLarge ?? n.mediaRecommendation.coverImage?.large ?? n.mediaRecommendation.coverImage?.medium ?? null,
           siteUrl: n.mediaRecommendation.siteUrl,
           rating: n.rating,
         })),

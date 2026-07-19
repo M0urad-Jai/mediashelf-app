@@ -1,13 +1,32 @@
 "use client";
 
-import { Section, Prose, PillRow, FactGrid, Fact, PersonGrid, PosterRow, ExternalLinksRow, TrailerRow } from "./shared";
+import { Check } from "lucide-react";
+import { Section, Prose, PillRow, Fact, PersonRow, PosterRow, ExternalLinksRow, TrailerRow, InfoPanel, RelatedItemRef } from "./shared";
 import type { AniListRichDetails } from "@/lib/providers/anilist";
 
 const STATUS_LABELS: Record<string, string> = {
   FINISHED: "Finished", RELEASING: "Releasing", NOT_YET_RELEASED: "Not yet released", CANCELLED: "Cancelled", HIATUS: "Hiatus",
 };
 
-export default function AniListSections({ data }: { data: AniListRichDetails }) {
+const ANILIST_TYPE_TO_MEDIA_TYPE = { ANIME: "ANIME", MANGA: "MANGA" } as const;
+
+// AniList has no season/episode breakdown of its own (each "season" of an
+// anime is normally just a separate AniList entry) — episode tracking here
+// is flat, 1..episodes, stored under this one pseudo-season key so it can
+// reuse the exact same episodeProgress shape TMDB shows use.
+const FLAT_SEASON_KEY = "1";
+
+export default function AniListSections({
+  data,
+  onOpenRelated,
+  episodeProgress,
+  onEpisodeProgressChange,
+}: {
+  data: AniListRichDetails;
+  onOpenRelated: (ref: RelatedItemRef) => void;
+  episodeProgress: Record<string, number[]>;
+  onEpisodeProgressChange: (next: Record<string, number[]>, totalEpisodes: number | null) => void;
+}) {
   const isManga = data.chapters != null || data.volumes != null;
 
   const facts: Fact[] = [
@@ -37,6 +56,40 @@ export default function AniListSections({ data }: { data: AniListRichDetails }) 
     { label: "AniList", url: data.siteUrl },
   ];
 
+  const studioNames = data.studios.filter((s) => s.isMain).map((s) => s.name).join(", ") || data.studios.map((s) => s.name).join(", ");
+
+  const watchedEpisodes = episodeProgress[FLAT_SEASON_KEY] ?? [];
+  const watchedSet = new Set(watchedEpisodes);
+  const totalEpisodes = !isManga ? data.episodes : null;
+  const allWatched = !!totalEpisodes && watchedEpisodes.length >= totalEpisodes;
+
+  function toggleEpisode(episodeNumber: number) {
+    const next = watchedSet.has(episodeNumber)
+      ? watchedEpisodes.filter((n) => n !== episodeNumber)
+      : [...watchedEpisodes, episodeNumber].sort((a, b) => a - b);
+    onEpisodeProgressChange({ ...episodeProgress, [FLAT_SEASON_KEY]: next }, totalEpisodes);
+  }
+
+  function toggleAll() {
+    const next = allWatched ? [] : Array.from({ length: totalEpisodes ?? 0 }, (_, i) => i + 1);
+    onEpisodeProgressChange({ ...episodeProgress, [FLAT_SEASON_KEY]: next }, totalEpisodes);
+  }
+
+  function relatedRef(title: string, coverUrl: string | null, anilistType: string, id: number): RelatedItemRef {
+    return {
+      externalSource: "ANILIST",
+      externalId: String(id),
+      type: ANILIST_TYPE_TO_MEDIA_TYPE[anilistType as "ANIME" | "MANGA"] ?? "ANIME",
+      title,
+      creator: null,
+      year: null,
+      genre: null,
+      coverUrl,
+      overview: null,
+      externalUrl: null,
+    };
+  }
+
   return (
     <>
       {data.synonyms.length > 0 && <p className="text-ink-faint text-sm mb-4 -mt-2">{data.synonyms.join(" · ")}</p>}
@@ -54,23 +107,50 @@ export default function AniListSections({ data }: { data: AniListRichDetails }) 
       )}
 
       <Section title="Details">
-        <FactGrid facts={facts} />
+        <InfoPanel
+          facts={facts}
+          logoGroups={studioNames ? [{ label: "Studios", urls: [], fallbackText: studioNames }] : []}
+        />
       </Section>
 
-      {data.studios.length > 0 && (
-        <Section title="Studios">
-          <p className="text-ink-soft text-sm">
-            {data.studios
-              .filter((s) => s.isMain)
-              .map((s) => s.name)
-              .join(", ") || data.studios.map((s) => s.name).join(", ")}
-          </p>
+      {totalEpisodes != null && totalEpisodes > 0 && (
+        <Section title={`Episodes (${watchedEpisodes.length}/${totalEpisodes} watched)`}>
+          <div className="surface-card rounded-card p-4">
+            <div className="flex items-center justify-between mb-3">
+              <div className="h-1.5 flex-1 mr-4 bg-base-raised rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-accent progress-fill"
+                  style={{ width: `${Math.min(100, (watchedEpisodes.length / totalEpisodes) * 100)}%` }}
+                />
+              </div>
+              <button onClick={toggleAll} className="text-xs font-medium text-accent-bright hover:underline shrink-0">
+                {allWatched ? "Mark all unwatched" : "Mark all watched"}
+              </button>
+            </div>
+            <div className="grid grid-cols-8 sm:grid-cols-10 gap-1.5">
+              {Array.from({ length: totalEpisodes }, (_, i) => i + 1).map((ep) => {
+                const watched = watchedSet.has(ep);
+                return (
+                  <button
+                    key={ep}
+                    onClick={() => toggleEpisode(ep)}
+                    title={`Episode ${ep}${watched ? " — watched" : ""}`}
+                    className={`aspect-square rounded-md text-[11px] font-medium flex items-center justify-center transition-colors duration-150 ${
+                      watched ? "bg-accent-bright text-white" : "bg-base-raised border border-base-border text-ink-faint hover:border-accent-dim"
+                    }`}
+                  >
+                    {watched ? <Check size={12} /> : ep}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </Section>
       )}
 
       {data.characters.length > 0 && (
         <Section title="Characters & Voice Actors">
-          <PersonGrid
+          <PersonRow
             people={data.characters.slice(0, 20).map((c) => ({
               name: c.name,
               subtitle: c.voiceActors[0]?.name ?? c.role,
@@ -83,7 +163,7 @@ export default function AniListSections({ data }: { data: AniListRichDetails }) 
 
       {data.staff.length > 0 && (
         <Section title="Staff">
-          <PersonGrid people={data.staff.slice(0, 15).map((s) => ({ name: s.name, subtitle: s.role, imageUrl: s.imageUrl, href: s.siteUrl }))} />
+          <PersonRow people={data.staff.slice(0, 15).map((s) => ({ name: s.name, subtitle: s.role, imageUrl: s.imageUrl, href: s.siteUrl }))} />
         </Section>
       )}
 
@@ -118,7 +198,7 @@ export default function AniListSections({ data }: { data: AniListRichDetails }) 
               title: r.title,
               subtitle: r.relationType.replace(/_/g, " "),
               imageUrl: r.coverUrl,
-              href: r.siteUrl,
+              onClick: () => onOpenRelated(relatedRef(r.title, r.coverUrl, r.type, r.id)),
             }))}
           />
         </Section>
@@ -126,7 +206,13 @@ export default function AniListSections({ data }: { data: AniListRichDetails }) 
 
       {data.recommendations.length > 0 && (
         <Section title="Recommended">
-          <PosterRow items={data.recommendations.map((r) => ({ title: r.title, imageUrl: r.coverUrl, href: r.siteUrl }))} />
+          <PosterRow
+            items={data.recommendations.map((r) => ({
+              title: r.title,
+              imageUrl: r.coverUrl,
+              onClick: () => onOpenRelated(relatedRef(r.title, r.coverUrl, "ANIME", r.id)),
+            }))}
+          />
         </Section>
       )}
 

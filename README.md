@@ -169,7 +169,9 @@ src/components/UserProfileProvider.tsx  Single source of truth for profile data
 src/lib/providers/              One file per metadata source (search + getRichDetails) + a dispatcher
 src/lib/findLinks.ts            Builds the "Find it" button target per item
 src/app/api/items/[id]/rich-details/route.ts  Fetches/caches full provider metadata (see "Item detail page")
-src/components/detail/          One *Sections.tsx per provider + shared.tsx primitives
+src/components/detail/          One *Sections.tsx per provider + shared.tsx primitives + PosterPickerModal.tsx
+src/app/api/items/find-or-create/route.ts  GET = lookup only; POST = quick-add (post-confirmation), always high-res
+src/components/detail/RelatedAddDialog.tsx  "Add this to your library?" confirmation before any related-title add
 src/components/ProfileMenu.tsx  Avatar dropdown: Profile / Settings / Sign out
 src/app/api/items/              CRUD for media items (notes encrypted)
 src/app/api/collections/        CRUD for collections + add/remove items
@@ -183,35 +185,57 @@ src/components/                 Sidebar, Header, ItemCard, AddItemModal, etc.
 
 ## Item detail page
 
-A single centered column (content isn't pinned to the left edge of the
-remaining space — it's centered within it, like this chat's message
-column), split into two parts:
+A hero-style layout: a blurred backdrop band (the title's own backdrop/
+banner art, or its cover art blurred as an ambient fallback when the
+provider doesn't have one) sits behind the top of the page and fades into
+the normal background, behind two columns:
 
 1. **Left rail** — your own tracking data: cover, Watch/Read/Listen
    Status, Rating, Queue priority, Notes, rewatch log, Refresh/Delete.
-   Unaffected by anything below; this is what you'd have even for a
-   manually-entered item with no external source.
-2. **Right column** — as much as the source API exposes, for items added
-   via search. What shows up depends on where the item came from:
-   - **TMDB** (movies/shows): tagline, full overview, genres, a details
-     grid (status, runtime, certification, budget/revenue, rating,
-     popularity, spoken languages, countries), director/writer/producer
-     credits, full cast grid with character names, collection info,
-     season-by-season episode lists (episodes are fetched lazily per
-     season, not all up front), networks/production companies, watch
-     providers, trailers, backdrop/poster/logo galleries, keywords,
-     recommendations, similar titles, and external links (IMDb,
-     Wikidata, homepage, socials).
+   Unaffected by anything on the right; this is what you'd have even for
+   a manually-entered item with no external source. Hovering the cover
+   reveals a **Change** button when the provider has more than one poster
+   on file (TMDB's poster set, or an Open Library edition with different
+   cover art) — opens a picker grid; picking one saves immediately with a
+   brief crossfade.
+2. **Right column** — as much as the source API exposes, reorganized
+   around a few fixed ideas:
+   - **One unified info panel**, not a dozen small sections — status,
+     runtime, budget/revenue, certification, language, country, watch
+     providers, and companies/networks/studios/labels (as logos where the
+     provider has them, plain text otherwise) all live in a single card.
+   - **Anything that can have many entries scrolls horizontally**
+     instead of stacking the page tall — cast, crew, characters, staff,
+     companies, networks, backdrops, posters, trailers, collections,
+     recommendations, and similar titles are all horizontal strips, not
+     grids or vertical lists.
+   - **Recommendations and similar titles are clickable, but never add
+     silently.** Clicking one checks whether it's already in your library
+     (`GET /api/items/find-or-create`) — if so, it just opens it. If not,
+     a confirmation dialog asks "Would you like to add this title to your
+     library?" before anything is created; only on **Add** does it quick-
+     add the title (fetching full details for a high-res cover — see
+     below — same as any other add path) and navigate to its new page.
+     **Cancel** does nothing. Nothing is ever added without that explicit
+     confirmation.
+
+   What's actually shown still depends on the source:
+   - **TMDB** (movies/shows): tagline, full overview, genres, the info
+     panel, director/writer/producer + full cast, collection, season-by-
+     season episode lists (episodes fetched lazily per season), trailers,
+     backdrop/poster galleries, keywords, recommendations, similar
+     titles, external links (IMDb, Wikidata, homepage, socials).
    - **AniList** (anime/manga): synopsis, studios, full staff, characters
-     with voice actors, relations (sequels/prequels/adaptations),
-     recommendations, rankings, tags, streaming episode links, trailer,
-     and external links.
-   - **Open Library** (books): description, authors (with bios), subjects
-     (plus people/places/time-period subject indexes), and every edition
-     Open Library has on file (ISBNs, publishers, page counts, formats).
-   - **MusicBrainz** (albums): full tracklist with durations, artist
-     info, labels/catalog numbers, genres/tags, rating, other
-     releases/pressings, and external links.
+     with voice actors, relations (sequels/prequels/adaptations,
+     clickable), recommendations (clickable), rankings, tags, streaming
+     episode links, trailer, external links.
+   - **Open Library** (books): description, authors (with bios), the info
+     panel, subjects (plus people/places/time-period subject indexes),
+     and a horizontal strip of every edition Open Library has on file
+     (ISBNs, publishers, page counts, formats).
+   - **MusicBrainz** (albums): the info panel (artist, labels, rating,
+     etc.), genres/tags, full tracklist with durations, other releases/
+     pressings, external links.
 
    Manually-entered items, or ones from a source without a rich-details
    integration, just show the stored overview — same as before.
@@ -228,14 +252,50 @@ release-group/release/artist endpoints. The result is cached on the item
 so the detail page doesn't hit the source API on every view — "Refresh"
 forces an immediate re-fetch. Rendering is split one component per
 provider (`src/components/detail/*Sections.tsx`) reading from a handful
-of shared, provider-agnostic primitives (`shared.tsx`: fact grids, person
-grids, poster rows, pill rows) — adding a new provider means writing one
-new `getRichDetails()` + one new `*Sections.tsx`, not touching the others.
+of shared, provider-agnostic primitives (`shared.tsx`: the unified
+`InfoPanel`, horizontal `PersonRow`/`PosterRow`/`LogoRow`/`TrailerRow`,
+fact grids, pill rows) — adding a new provider means writing one new
+`getRichDetails()` + one new `*Sections.tsx`, not touching the others.
 
 Runtime and the full genre list on the *narrow* stored fields (search
 only returns one genre) are still fetched once at add-time, same as
 before — that's separate from the rich-details fetch above, which only
 happens once the item exists and its detail page is opened.
+
+### Episode & season tracking
+
+TMDB shows get real hierarchical tracking — each season lists its
+episodes (fetched lazily per season, same as before), with a checkbox
+per episode and a season-level toggle that fills or clears the whole
+season in one click (shown as a filled/empty/half-filled circle so
+partial progress is visible without expanding). An "Overall — X/Y
+episodes watched" line with a progress bar sits above the season list.
+
+AniList anime gets the same tracking, just flat rather than hierarchical
+— AniList doesn't model "seasons" of its own (a show's second season is
+normally a separate AniList entry entirely), so it's a single numbered
+grid of episode toggles plus a "mark all watched" button, using the same
+underlying storage as shows just under one implicit season.
+
+Everything's stored in `MediaItem.episodeProgress` (`{ "1": [1,2,3], "2":
+[1] }` — season number to watched-episode-numbers), and kept in sync with
+the existing generic `progress`/`totalUnits` fields so the dashboard's
+"Continue" progress bar and anywhere else that shows simple X/Y progress
+doesn't need its own special case for shows/anime.
+
+### High-resolution assets
+
+Adding a title via a recommendation/similar/relation click never reuses
+the small thumbnail those cards display (TMDB's w185, AniList's
+"medium" tier) — `/api/items/find-or-create`'s POST handler always
+fetches the title's full rich details first and takes the poster from
+there, at the same resolution search-added items get (TMDB w780,
+AniList's `extraLarge`). It also caches that rich-details response onto
+the new item immediately, so its detail page — backdrop included — is
+ready without a separate first-load fetch. `src/lib/upgradeCoverUrl.ts`'s
+TMDB case matches any size tier in the URL (not just the one search
+results happen to come in at), so this holds regardless of which size a
+given provider response used.
 
 ## Collapsible sidebar
 

@@ -145,6 +145,15 @@ model MediaItem {
   richMetadata          Json?
   richMetadataFetchedAt DateTime?
 
+  // Per-episode watch tracking for shows/anime — { "1": [1,2,3], "2": [1] }
+  // mapping season number (as a string key) to the list of watched episode
+  // numbers within it. TMDB shows have real seasons; AniList anime (which
+  // has no season/episode breakdown of its own) is tracked flat under a
+  // single "1" key. `progress`/`totalUnits` above stay in sync with this
+  // automatically (see src/app/library/[type]/[id]/page.tsx) so the
+  // existing progress bars elsewhere in the app don't need special-casing.
+  episodeProgress Json?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

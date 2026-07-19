@@ -1,6 +1,6 @@
 "use client";
 
-import { Section, Prose, PillRow, FactGrid, Fact, ExternalLinksRow, formatDuration } from "./shared";
+import { Section, Prose, PillRow, Fact, ExternalLinksRow, InfoPanel, formatDuration } from "./shared";
 import type { MusicBrainzRichDetails } from "@/lib/providers/musicbrainz";
 
 export default function MusicBrainzSections({ data }: { data: MusicBrainzRichDetails }) {
@@ -15,14 +15,16 @@ export default function MusicBrainzSections({ data }: { data: MusicBrainzRichDet
     { label: "Packaging", value: data.packaging },
   ];
 
-  const artistFacts: Fact[] = data.artist
-    ? [
-        { label: "Type", value: data.artist.type },
-        { label: "Country", value: data.artist.country },
-        { label: "Active", value: data.artist.activeFrom ? `${data.artist.activeFrom} – ${data.artist.ended ? data.artist.activeTo || "?" : "present"}` : null },
-        { label: "Disambiguation", value: data.artist.disambiguation },
-      ]
-    : [];
+  if (data.artist) {
+    facts.push(
+      { label: "Artist type", value: data.artist.type },
+      { label: "Artist country", value: data.artist.country },
+      {
+        label: "Active",
+        value: data.artist.activeFrom ? `${data.artist.activeFrom} – ${data.artist.ended ? data.artist.activeTo || "?" : "present"}` : null,
+      }
+    );
+  }
 
   const externalLinks = [
     ...data.externalLinks.map((l) => ({ label: linkLabel(l.type), url: l.url })),
@@ -30,10 +32,14 @@ export default function MusicBrainzSections({ data }: { data: MusicBrainzRichDet
     { label: "MusicBrainz", url: `https://musicbrainz.org/release-group/${data.id}` },
   ];
 
+  const labelsText = data.labels.length
+    ? data.labels.map((l) => (l.catalogNumber ? `${l.name} (${l.catalogNumber})` : l.name)).join(", ")
+    : null;
+
   return (
     <>
       <Section title="Details">
-        <FactGrid facts={facts} />
+        <InfoPanel facts={facts} logoGroups={labelsText ? [{ label: "Labels", urls: [], fallbackText: labelsText }] : []} />
       </Section>
 
       {(data.genres.length > 0 || data.tags.length > 0) && (
@@ -54,20 +60,6 @@ export default function MusicBrainzSections({ data }: { data: MusicBrainzRichDet
               </div>
             ))}
           </div>
-        </Section>
-      )}
-
-      {data.labels.length > 0 && (
-        <Section title="Labels">
-          <p className="text-ink-soft text-sm">
-            {data.labels.map((l) => (l.catalogNumber ? `${l.name} (${l.catalogNumber})` : l.name)).join(", ")}
-          </p>
-        </Section>
-      )}
-
-      {data.artist && (
-        <Section title="Artist">
-          <FactGrid facts={artistFacts} />
         </Section>
       )}
 
