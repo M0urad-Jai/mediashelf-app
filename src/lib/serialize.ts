@@ -1,4 +1,4 @@
-import { MediaItem, User } from "@prisma/client";
+import { CalendarEvent, MediaItem, User } from "@prisma/client";
 import { decryptField, decryptNullable } from "./crypto";
 
 /**
@@ -13,6 +13,16 @@ export function toPublicItem<T extends MediaItem>(item: T): T {
 
 export function toPublicItems<T extends MediaItem>(items: T[]): T[] {
   return items.map(toPublicItem);
+}
+
+// CalendarEvent.notes gets the same at-rest encryption treatment as
+// MediaItem.notes — see the comment on toPublicItem above.
+export function toPublicCalendarEvent<T extends CalendarEvent>(event: T): T {
+  return { ...event, notes: decryptNullable(event.notes) };
+}
+
+export function toPublicCalendarEvents<T extends CalendarEvent>(events: T[]): T[] {
+  return events.map(toPublicCalendarEvent);
 }
 
 export function toPublicUser(

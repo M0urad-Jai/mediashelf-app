@@ -35,6 +35,12 @@ enum QueuePriority {
   NEXT
 }
 
+enum CalendarEventType {
+  RELEASE // an upcoming movie/show/album/etc. release or premiere
+  EPISODE // a specific upcoming episode airing (show/anime)
+  REWATCH // a planned re-watch/re-read/re-listen, scheduled ahead of time
+}
+
 model User {
   id           String       @id @default(cuid())
   // Encrypted at rest (AES-256-GCM) — see src/lib/crypto.ts. Not unique
@@ -70,6 +76,7 @@ model User {
   emailVerificationTokens EmailVerificationToken[]
   items        MediaItem[]
   collections  Collection[]
+  calendarEvents CalendarEvent[]
   createdAt    DateTime     @default(now())
 }
 
@@ -101,6 +108,7 @@ model MediaItem {
   userId String
   user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   collectionItems CollectionItem[]
+  calendarEvents  CalendarEvent[]
 
   type   MediaType
   title  String
@@ -160,6 +168,38 @@ model MediaItem {
   @@index([userId, type])
   @@index([userId, status])
   @@index([userId, type, status])
+}
+
+// A date the user wants to track ahead of time: an upcoming release, a
+// specific episode airing, or a re-watch/re-read/re-listen they're
+// planning. Optionally linked to an existing MediaItem (for cover art +
+// quick navigation) but works standalone too — e.g. "Dune 3" before it's
+// even in the library yet.
+model CalendarEvent {
+  id     String            @id @default(cuid())
+  userId String
+  user   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title String
+  type  CalendarEventType @default(RELEASE)
+  date  DateTime
+
+  // Optional link to an existing library item — kept on SetNull so
+  // deleting the item doesn't take the calendar entry down with it.
+  mediaItemId String?
+  mediaItem   MediaItem? @relation(fields: [mediaItemId], references: [id], onDelete: SetNull)
+
+  // For EPISODE events: which season/episode, purely for display —
+  // doesn't touch MediaItem.episodeProgress.
+  seasonNumber  Int?
+  episodeNumber Int?
+
+  notes String? // encrypted at rest (AES-256-GCM) — see src/lib/crypto.ts
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, date])
 }
 
 // A verification link is single-use and short-lived. tokenHash is a

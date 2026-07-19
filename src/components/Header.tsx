@@ -14,6 +14,7 @@ import { useScrollDirection } from "@/lib/useScrollDirection";
 
 function pageTitle(pathname: string): string {
   if (pathname === "/") return "Dashboard";
+  if (pathname === "/calendar") return "Calendar";
   if (pathname === "/search") return "Search";
   if (pathname.startsWith("/collections")) return "Collections";
   if (pathname === "/statistics") return "Statistics";

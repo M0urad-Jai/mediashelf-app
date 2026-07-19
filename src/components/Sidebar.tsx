@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
   LayoutDashboard,
+  CalendarDays,
   Library,
   Search,
   FolderHeart,
@@ -100,6 +101,7 @@ export default function Sidebar() {
 
       <nav className="flex-1 flex flex-col gap-1 overflow-y-auto overflow-x-hidden">
         <NavItem href="/" active={pathname === "/"} icon={LayoutDashboard} label="Dashboard" collapsed={collapsed} />
+        <NavItem href="/calendar" active={pathname === "/calendar"} icon={CalendarDays} label="Calendar" collapsed={collapsed} />
         {!collapsed && (
           <div className="font-mono text-[10px] tracking-widest text-ink-faint mt-3 mb-1 px-3">LIBRARY</div>
         )}
