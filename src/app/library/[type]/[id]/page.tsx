@@ -229,14 +229,33 @@ export default function ItemDetailPage() {
   // "Continue" progress bar and everywhere else in the app that shows
   // simple X/Y progress) in sync with the detailed per-episode tracking
   // below, so nothing else needs its own special case for shows/anime.
+  //
+  // Status is likewise derived purely from watched-count vs total, every
+  // time progress changes — 0 watched -> Planned, some but not all ->
+  // Watching, all -> Watched. Since it's recomputed fresh on every toggle
+  // rather than tracked as separate state, unchecking an episode after
+  // finishing naturally drops back to Watching (or all the way to
+  // Planned) with no special-case "revert" logic needed. Only kicks in
+  // when the total episode count is actually known — AniList entries
+  // without an episode count keep whatever status was already set.
   async function updateEpisodeProgress(next: Record<string, number[]>, totalEpisodes: number | null) {
     if (!item) return;
     const watched = Object.values(next).reduce((sum, arr) => sum + arr.length, 0);
+    const nextStatus: ItemStatus | null =
+      totalEpisodes && totalEpisodes > 0
+        ? watched <= 0
+          ? "PLANNED"
+          : watched >= totalEpisodes
+          ? "COMPLETED"
+          : "IN_PROGRESS"
+        : null;
+
     await patch(
       {
         episodeProgress: next,
         progress: watched,
         totalUnits: totalEpisodes ?? item.totalUnits,
+        ...(nextStatus ? { status: nextStatus } : {}),
       },
       true
     );
@@ -357,187 +376,200 @@ export default function ItemDetailPage() {
               )}
             </div>
 
-            <section className="surface-card rounded-card p-4">
-              <h2 className="text-xs font-medium text-ink-soft mb-3">
-              {verbGroup === "watch" ? "Watch Status" : verbGroup === "read" ? "Read Status" : "Listen Status"}
-            </h2>
-            <div className="flex justify-between gap-1">
-              {STATUS_ORDER.map(({ value, icon: Icon, color }) => {
-                const selected = item.status === value;
-                return (
-                  <button
-                    key={value}
-                    onClick={() => patch({ status: value })}
-                    className="flex flex-col items-center gap-1.5 flex-1 group"
-                  >
-                    <span
-                      className="w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-200"
-                      style={{ backgroundColor: selected ? color : "transparent" }}
+            {/* Combined card - Status, Rating, Queue, Notes */}
+            <section className="surface-card rounded-card p-4 space-y-4">
+              {/* Status */}
+              <div>
+                <h2 className="text-xs font-medium text-ink-soft mb-3">
+                  {verbGroup === "watch" ? "Watch Status" : verbGroup === "read" ? "Read Status" : "Listen Status"}
+                </h2>
+                <div className="flex justify-between gap-1">
+                  {STATUS_ORDER.map(({ value, icon: Icon, color }) => {
+                    const selected = item.status === value;
+                    return (
+                      <button
+                        key={value}
+                        onClick={() => patch({ status: value })}
+                        className="flex flex-col items-center gap-1.5 flex-1 group"
+                      >
+                        <span
+                          className="w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-200"
+                          style={{ backgroundColor: selected ? color : "transparent" }}
+                        >
+                          <Icon size={18} className={selected ? "" : "text-ink-faint group-hover:text-ink-soft"} color={selected ? "#fff" : undefined} />
+                        </span>
+                        <span className={`text-[10px] leading-tight ${selected ? "text-ink font-medium" : "text-ink-faint"}`}>
+                          {STATUS_LABELS[verbGroup][value]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {item.rewatchCount > 0 && (
+                  <p className="text-[11px] text-ink-faint text-center mt-3">
+                    {REWATCH_LABEL[verbGroup].pastPlural} {item.rewatchCount + 1}×
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t border-base-border" />
+
+              {/* Rating */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-ink-soft">Rating</span>
+                <div className="flex items-center gap-2">
+                  <RatingStars value={item.rating} onChange={(v) => patch({ rating: v }, true)} size="md" />
+                  <span className="text-xs text-ink-faint w-7 text-right">{item.rating != null ? item.rating.toFixed(1) : "—"}</span>
+                </div>
+              </div>
+
+              <div className="border-t border-base-border" />
+
+              {/* Queue */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-ink-soft">Queue</span>
+                <div className="flex border border-base-border rounded-lg overflow-hidden">
+                  {QUEUE_PRIORITIES.map((q) => (
+                    <button
+                      key={q}
+                      onClick={() => patch({ queuePriority: q }, true)}
+                      className={`px-2.5 py-1 text-[11px] transition-colors duration-200 ${
+                        item.queuePriority === q ? "bg-accent text-white" : "text-ink-faint hover:bg-base-raised"
+                      }`}
                     >
-                      <Icon size={18} className={selected ? "" : "text-ink-faint group-hover:text-ink-soft"} color={selected ? "#fff" : undefined} />
-                    </span>
-                    <span className={`text-[10px] leading-tight ${selected ? "text-ink font-medium" : "text-ink-faint"}`}>
-                      {STATUS_LABELS[verbGroup][value]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {item.rewatchCount > 0 && (
-              <p className="text-[11px] text-ink-faint text-center mt-3">
-                {REWATCH_LABEL[verbGroup].pastPlural} {item.rewatchCount + 1}×
-              </p>
-            )}
-          </section>
+                      {QUEUE_CONFIG[q].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-          <section className="surface-card rounded-card p-4 flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-soft">Rating</span>
-            <div className="flex items-center gap-2">
-              <RatingStars value={item.rating} onChange={(v) => patch({ rating: v }, true)} size="md" />
-              <span className="text-xs text-ink-faint w-7 text-right">{item.rating != null ? item.rating.toFixed(1) : "—"}</span>
-            </div>
-          </section>
+              <div className="border-t border-base-border" />
 
-          <section className="surface-card rounded-card p-4 flex items-center justify-between">
-            <span className="text-xs font-medium text-ink-soft">Queue</span>
-            <div className="flex border border-base-border rounded-lg overflow-hidden">
-              {QUEUE_PRIORITIES.map((q) => (
-                <button
-                  key={q}
-                  onClick={() => patch({ queuePriority: q }, true)}
-                  className={`px-2.5 py-1 text-[11px] transition-colors duration-200 ${
-                    item.queuePriority === q ? "bg-accent text-white" : "text-ink-faint hover:bg-base-raised"
-                  }`}
-                >
-                  {QUEUE_CONFIG[q].label}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="surface-card rounded-card p-4">
-            <span className="text-xs font-medium text-ink-soft block mb-2">Notes</span>
-            <textarea
-              className="input min-h-[80px] resize-y w-full text-sm"
-              value={notes}
-              onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }}
-              onBlur={saveNotes}
-              placeholder="Add notes..."
-            />
-            <p className="text-[10px] text-ink-faint mt-1">{notesSaved ? "Saved" : "Saves when you click away"}</p>
-          </section>
-
-          {item.status === "COMPLETED" && (
-            <section className="surface-card rounded-card p-4">
-              <span className="text-xs font-medium text-ink-soft block mb-2">{REWATCH_LABEL[verbGroup].action}</span>
-              <div className="flex gap-2">
-                <input
-                  type="date"
-                  className="input flex-1 text-sm"
-                  value={rewatchDate}
-                  onChange={(e) => setRewatchDate(e.target.value)}
+              {/* Notes */}
+              <div>
+                <span className="text-xs font-medium text-ink-soft block mb-2">Notes</span>
+                <textarea
+                  className="input min-h-[80px] resize-y w-full text-sm"
+                  value={notes}
+                  onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }}
+                  onBlur={saveNotes}
+                  placeholder="Add notes..."
                 />
-                <button onClick={logRewatch} disabled={loggingRewatch} className="btn-secondary shrink-0 text-sm">
-                  {loggingRewatch ? "…" : "Log"}
-                </button>
+                <p className="text-[10px] text-ink-faint mt-1">{notesSaved ? "Saved" : "Saves when you click away"}</p>
               </div>
             </section>
-          )}
 
-          <button
-            onClick={askLibrarian}
-            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-bright transition-colors duration-200"
-          >
-            <MessageCircle size={15} />
-            Ask Librarian
-          </button>
-
-          <div className="flex gap-2">
-            <button onClick={handleRefresh} disabled={refreshing} className="btn-secondary flex-1 flex items-center justify-center gap-1.5 text-xs">
-              <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
-              Refresh
-            </button>
-            <button onClick={handleDelete} className="btn-secondary flex-1 flex items-center justify-center gap-1.5 text-xs text-danger">
-              <Trash2 size={13} />
-              Delete
-            </button>
-          </div>
-
-          <button
-            onClick={() => setDetailsExpanded((v) => !v)}
-            className="flex items-center gap-1.5 text-[11px] text-ink-faint hover:text-ink-soft mt-1"
-          >
-            <ChevronDown size={12} className={`transition-transform duration-200 ${detailsExpanded ? "rotate-180" : ""}`} />
-            More details
-          </button>
-
-          {detailsExpanded && (
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-3">
-                <NumberField label={`Progress (${cfg.unitLabel})`} value={item.progress} onCommit={(v) => patch({ progress: v }, true)} />
-                <NumberField label={`Total ${cfg.unitLabel}`} value={item.totalUnits} onCommit={(v) => patch({ totalUnits: v }, true)} />
-              </div>
-              <div className="text-[11px] text-ink-faint flex flex-col gap-1">
-                <span>Source: {item.externalSource || "Manually entered"}</span>
-                <span>Added {new Date(item.createdAt).toLocaleDateString()}</span>
-                <span>Updated {new Date(item.updatedAt).toLocaleDateString()}</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right column — everything about the item itself */}
-        <div className="min-w-0">
-          <h1 className="font-display text-3xl font-semibold leading-tight">{item.title}</h1>
-          {item.creator && <p className="text-ink-soft mt-1.5">{item.creator}</p>}
-          {metaLine && <p className="text-ink-faint text-sm mt-1">{metaLine}</p>}
-
-          {!richData && genreTags.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-3">
-              {genreTags.map((g) => (
-                <span key={g} className="text-xs px-2.5 py-1 rounded-full bg-base-raised text-ink-soft border border-base-border">
-                  {g}
-                </span>
-              ))}
-            </div>
-          )}
-
-          <div className="border-t border-base-border my-6" />
-
-          {richData ? (
-            <RichSections
-              item={item}
-              data={richData}
-              onOpenRelated={handleOpenRelated}
-              episodeProgress={(item.episodeProgress as Record<string, number[]> | null) ?? {}}
-              onEpisodeProgressChange={updateEpisodeProgress}
-            />
-          ) : (
-            <>
-              {richLoading && (
-                <div className="flex flex-col gap-3 mb-6">
-                  <div className="skeleton h-4 w-full" />
-                  <div className="skeleton h-4 w-5/6" />
-                  <div className="skeleton h-4 w-2/3" />
+            {item.status === "COMPLETED" && (
+              <section className="surface-card rounded-card p-4">
+                <span className="text-xs font-medium text-ink-soft block mb-2">{REWATCH_LABEL[verbGroup].action}</span>
+                <div className="flex gap-2">
+                  <input
+                    type="date"
+                    className="input flex-1 text-sm"
+                    value={rewatchDate}
+                    onChange={(e) => setRewatchDate(e.target.value)}
+                  />
+                  <button onClick={logRewatch} disabled={loggingRewatch} className="btn-secondary shrink-0 text-sm">
+                    {loggingRewatch ? "…" : "Log"}
+                  </button>
                 </div>
-              )}
-              {!richLoading && item.overview && (
-                <div className="mb-6">
-                  <h2 className="text-[11px] font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
-                  <p className="text-ink-soft text-sm leading-relaxed">{item.overview}</p>
-                </div>
-              )}
-            </>
-          )}
+              </section>
+            )}
 
-          <div className="flex flex-wrap gap-2 mt-2">
-            {item.externalUrl ? (
-              <LinkPill href={item.externalUrl} label={sourceLabel(item.externalSource)} />
-            ) : (
-              <LinkPill href={link.url} label={link.label} />
+            <button
+              onClick={askLibrarian}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-bright transition-colors duration-200"
+            >
+              <MessageCircle size={15} />
+              Ask Librarian
+            </button>
+
+            <div className="flex gap-2">
+              <button onClick={handleRefresh} disabled={refreshing} className="btn-secondary flex-1 flex items-center justify-center gap-1.5 text-xs">
+                <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
+                Refresh
+              </button>
+              <button onClick={handleDelete} className="btn-secondary flex-1 flex items-center justify-center gap-1.5 text-xs text-danger">
+                <Trash2 size={13} />
+                Delete
+              </button>
+            </div>
+
+            <button
+              onClick={() => setDetailsExpanded((v) => !v)}
+              className="flex items-center gap-1.5 text-[11px] text-ink-faint hover:text-ink-soft mt-1"
+            >
+              <ChevronDown size={12} className={`transition-transform duration-200 ${detailsExpanded ? "rotate-180" : ""}`} />
+              More details
+            </button>
+
+            {detailsExpanded && (
+              <div className="flex flex-col gap-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <NumberField label={`Progress (${cfg.unitLabel})`} value={item.progress} onCommit={(v) => patch({ progress: v }, true)} />
+                  <NumberField label={`Total ${cfg.unitLabel}`} value={item.totalUnits} onCommit={(v) => patch({ totalUnits: v }, true)} />
+                </div>
+                <div className="text-[11px] text-ink-faint flex flex-col gap-1">
+                  <span>Source: {item.externalSource || "Manually entered"}</span>
+                  <span>Added {new Date(item.createdAt).toLocaleDateString()}</span>
+                  <span>Updated {new Date(item.updatedAt).toLocaleDateString()}</span>
+                </div>
+              </div>
             )}
           </div>
-        </div>
+
+          {/* Right column — everything about the item itself */}
+          <div className="min-w-0">
+            <h1 className="font-display text-3xl font-semibold leading-tight">{item.title}</h1>
+            {item.creator && <p className="text-ink-soft mt-1.5">{item.creator}</p>}
+            {metaLine && <p className="text-ink-faint text-sm mt-1">{metaLine}</p>}
+
+            {!richData && genreTags.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {genreTags.map((g) => (
+                  <span key={g} className="text-xs px-2.5 py-1 rounded-full bg-base-raised text-ink-soft border border-base-border">
+                    {g}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            <div className="border-t border-base-border my-6" />
+
+            {richData ? (
+              <RichSections
+                item={item}
+                data={richData}
+                onOpenRelated={handleOpenRelated}
+                episodeProgress={(item.episodeProgress as Record<string, number[]> | null) ?? {}}
+                onEpisodeProgressChange={updateEpisodeProgress}
+              />
+            ) : (
+              <>
+                {richLoading && (
+                  <div className="flex flex-col gap-3 mb-6">
+                    <div className="skeleton h-4 w-full" />
+                    <div className="skeleton h-4 w-5/6" />
+                    <div className="skeleton h-4 w-2/3" />
+                  </div>
+                )}
+                {!richLoading && item.overview && (
+                  <div className="mb-6">
+                    <h2 className="text-[11px] font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
+                    <p className="text-ink-soft text-sm leading-relaxed">{item.overview}</p>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex flex-wrap gap-2 mt-2">
+              {item.externalUrl ? (
+                <LinkPill href={item.externalUrl} label={sourceLabel(item.externalSource)} />
+              ) : (
+                <LinkPill href={link.url} label={link.label} />
+              )}
+            </div>
+          </div>
         </div>
       </div>
 

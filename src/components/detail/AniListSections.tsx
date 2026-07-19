@@ -1,6 +1,7 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { useState } from "react";
+import { Check, ChevronDown, Circle, CheckCircle2 } from "lucide-react";
 import { Section, Prose, PillRow, Fact, PersonRow, PosterRow, ExternalLinksRow, TrailerRow, InfoPanel, RelatedItemRef } from "./shared";
 import type { AniListRichDetails } from "@/lib/providers/anilist";
 
@@ -15,6 +16,9 @@ const ANILIST_TYPE_TO_MEDIA_TYPE = { ANIME: "ANIME", MANGA: "MANGA" } as const;
 // is flat, 1..episodes, stored under this one pseudo-season key so it can
 // reuse the exact same episodeProgress shape TMDB shows use.
 const FLAT_SEASON_KEY = "1";
+
+// Fake season object to match TMDB SeasonRow interface
+const SEASON_NAME = "Season 1";
 
 export default function AniListSections({
   data,
@@ -59,19 +63,28 @@ export default function AniListSections({
   const studioNames = data.studios.filter((s) => s.isMain).map((s) => s.name).join(", ") || data.studios.map((s) => s.name).join(", ");
 
   const watchedEpisodes = episodeProgress[FLAT_SEASON_KEY] ?? [];
-  const watchedSet = new Set(watchedEpisodes);
   const totalEpisodes = !isManga ? data.episodes : null;
-  const allWatched = !!totalEpisodes && watchedEpisodes.length >= totalEpisodes;
 
   function toggleEpisode(episodeNumber: number) {
+    const watchedSet = new Set(watchedEpisodes);
     const next = watchedSet.has(episodeNumber)
       ? watchedEpisodes.filter((n) => n !== episodeNumber)
       : [...watchedEpisodes, episodeNumber].sort((a, b) => a - b);
     onEpisodeProgressChange({ ...episodeProgress, [FLAT_SEASON_KEY]: next }, totalEpisodes);
   }
 
-  function toggleAll() {
-    const next = allWatched ? [] : Array.from({ length: totalEpisodes ?? 0 }, (_, i) => i + 1);
+  function toggleSeason() {
+    const watchedSet = new Set(watchedEpisodes);
+    const allWatched = totalEpisodes !== null && totalEpisodes > 0 && watchedEpisodes.length >= totalEpisodes;
+    
+    let next;
+    if (allWatched) {
+      // Mark all unwatched
+      next = [];
+    } else {
+      // Mark all watched
+      next = Array.from({ length: totalEpisodes ?? 0 }, (_, i) => i + 1);
+    }
     onEpisodeProgressChange({ ...episodeProgress, [FLAT_SEASON_KEY]: next }, totalEpisodes);
   }
 
@@ -115,35 +128,14 @@ export default function AniListSections({
 
       {totalEpisodes != null && totalEpisodes > 0 && (
         <Section title={`Episodes (${watchedEpisodes.length}/${totalEpisodes} watched)`}>
-          <div className="surface-card rounded-card p-4">
-            <div className="flex items-center justify-between mb-3">
-              <div className="h-1.5 flex-1 mr-4 bg-base-raised rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-accent progress-fill"
-                  style={{ width: `${Math.min(100, (watchedEpisodes.length / totalEpisodes) * 100)}%` }}
-                />
-              </div>
-              <button onClick={toggleAll} className="text-xs font-medium text-accent-bright hover:underline shrink-0">
-                {allWatched ? "Mark all unwatched" : "Mark all watched"}
-              </button>
-            </div>
-            <div className="grid grid-cols-8 sm:grid-cols-10 gap-1.5">
-              {Array.from({ length: totalEpisodes }, (_, i) => i + 1).map((ep) => {
-                const watched = watchedSet.has(ep);
-                return (
-                  <button
-                    key={ep}
-                    onClick={() => toggleEpisode(ep)}
-                    title={`Episode ${ep}${watched ? " — watched" : ""}`}
-                    className={`aspect-square rounded-md text-[11px] font-medium flex items-center justify-center transition-colors duration-150 ${
-                      watched ? "bg-accent-bright text-white" : "bg-base-raised border border-base-border text-ink-faint hover:border-accent-dim"
-                    }`}
-                  >
-                    {watched ? <Check size={12} /> : ep}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex flex-col gap-2">
+            <AniListSeasonRow
+              seasonName={SEASON_NAME}
+              totalEpisodes={totalEpisodes}
+              watchedEpisodes={watchedEpisodes}
+              onToggleEpisode={toggleEpisode}
+              onToggleSeason={toggleSeason}
+            />
           </div>
         </Section>
       )}
@@ -239,5 +231,84 @@ export default function AniListSections({
         <ExternalLinksRow links={externalLinks} />
       </Section>
     </>
+  );
+}
+
+// New component matching TMDB's SeasonRow style
+function AniListSeasonRow({
+  seasonName,
+  totalEpisodes,
+  watchedEpisodes,
+  onToggleEpisode,
+  onToggleSeason,
+}: {
+  seasonName: string;
+  totalEpisodes: number;
+  watchedEpisodes: number[];
+  onToggleEpisode: (episodeNumber: number) => void;
+  onToggleSeason: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  const watchedSet = new Set(watchedEpisodes);
+  const allWatched = totalEpisodes > 0 && watchedEpisodes.length >= totalEpisodes;
+  const someWatched = watchedEpisodes.length > 0 && !allWatched;
+
+  return (
+    <div className="surface-card rounded-card overflow-hidden">
+      <div className="w-full flex items-center gap-3 p-3.5">
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSeason();
+          }}
+          title={allWatched ? "Mark season unwatched" : "Mark season watched"}
+          className="shrink-0 text-ink-faint hover:text-accent-bright transition-colors duration-200"
+        >
+          {allWatched ? (
+            <CheckCircle2 size={19} className="text-accent-bright" />
+          ) : someWatched ? (
+            <div className="w-[19px] h-[19px] rounded-full border-2 border-accent-bright flex items-center justify-center">
+              <div className="w-2 h-2 rounded-full bg-accent-bright" />
+            </div>
+          ) : (
+            <Circle size={19} />
+          )}
+        </button>
+
+        <button onClick={() => setExpanded(!expanded)} className="flex-1 flex items-center justify-between gap-3 text-left min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-ink truncate">{seasonName}</div>
+              <div className="text-[11px] text-ink-faint">
+                {watchedEpisodes.length}/{totalEpisodes} episodes watched
+              </div>
+            </div>
+          </div>
+          <ChevronDown size={16} className={`text-ink-faint shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+      {expanded && (
+        <div className="border-t border-base-border p-3.5 flex flex-col gap-3">
+          <div className="grid grid-cols-8 sm:grid-cols-10 gap-1.5">
+            {Array.from({ length: totalEpisodes }, (_, i) => i + 1).map((ep) => {
+              const watched = watchedSet.has(ep);
+              return (
+                <button
+                  key={ep}
+                  onClick={() => onToggleEpisode(ep)}
+                  title={`Episode ${ep}${watched ? " — watched" : ""}`}
+                  className={`aspect-square rounded-md text-[11px] font-medium flex items-center justify-center transition-colors duration-150 ${
+                    watched ? "bg-accent-bright text-white" : "bg-base-raised border border-base-border text-ink-faint hover:border-accent-dim"
+                  }`}
+                >
+                  {watched ? <Check size={12} /> : ep}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
