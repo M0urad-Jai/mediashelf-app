@@ -110,6 +110,7 @@ export default function ItemDetailPage() {
   const [item, setItem] = useState<MediaItem | null>(null);
   const [notes, setNotes] = useState("");
   const [notesSaved, setNotesSaved] = useState(true);
+  const [notesFocused, setNotesFocused] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notFoundState, setNotFoundState] = useState(false);
@@ -412,10 +413,10 @@ export default function ItemDetailPage() {
             fill
             sizes="100vw"
             priority
-            className="object-cover scale-110 blur-2xl opacity-40"
+            className="object-cover scale-110 blur-xl opacity-60 contrast-110 saturate-[1.15]"
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-b from-base/20 via-base/80 to-base" />
+        <div className="absolute inset-0 bg-gradient-to-b from-base/10 via-base/55 to-base" />
         <div className="absolute inset-0 backdrop-blur-[2px]" />
       </div>
 
@@ -439,13 +440,17 @@ export default function ItemDetailPage() {
         <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-start">
           {/* Left rail — poster + all interaction controls */}
           <div className="flex flex-col gap-3 lg:sticky lg:top-6">
-            <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden bg-base-raised border border-base-border shadow-lg group">
+            {/* Capped + centered below `lg` so the poster scales down with
+                the viewport instead of stretching to the full column width
+                on phones/tablets — at `lg` the two-column layout takes over
+                and it reverts to filling its fixed 280px rail. */}
+            <div className="relative aspect-[2/3] w-full max-w-[180px] sm:max-w-[220px] mx-auto lg:max-w-none lg:mx-0 rounded-xl overflow-hidden bg-base-raised border border-base-border shadow-lg group">
               {item.coverUrl ? (
                 <Image
                   src={item.coverUrl}
                   alt=""
                   fill
-                  sizes="280px"
+                  sizes="(max-width: 640px) 180px, (max-width: 1024px) 220px, 280px"
                   className={`object-cover transition-opacity duration-200 ${posterFading ? "opacity-0" : "opacity-100"}`}
                 />
               ) : (
@@ -471,22 +476,20 @@ export default function ItemDetailPage() {
                 <h2 className="text-xs font-medium text-ink-soft mb-3">
                   {verbGroup === "watch" ? "Watch Status" : verbGroup === "read" ? "Read Status" : "Listen Status"}
                 </h2>
-                <div className="flex justify-between gap-1">
-                  {STATUS_ORDER.map(({ value, icon: Icon, color }) => {
+                <div className="flex border border-base-border rounded-xl overflow-hidden">
+                  {STATUS_ORDER.map(({ value, icon: Icon, color }, i) => {
                     const selected = item.status === value;
                     return (
                       <button
                         key={value}
                         onClick={() => handleStatusChange(value)}
-                        className="flex flex-col items-center gap-1.5 flex-1 group"
+                        className={`flex-1 flex flex-col items-center gap-1.5 py-3 transition-colors duration-200 ${
+                          i > 0 ? "border-l border-base-border" : ""
+                        } ${selected ? "" : "hover:bg-base-raised"}`}
+                        style={{ backgroundColor: selected ? color : "transparent" }}
                       >
-                        <span
-                          className="w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-200"
-                          style={{ backgroundColor: selected ? color : "transparent" }}
-                        >
-                          <Icon size={18} className={selected ? "" : "text-ink-faint group-hover:text-ink-soft"} color={selected ? "#fff" : undefined} />
-                        </span>
-                        <span className={`text-[10px] leading-tight ${selected ? "text-ink font-medium" : "text-ink-faint"}`}>
+                        <Icon size={19} className={selected ? "text-white" : "text-ink-faint"} />
+                        <span className={`text-[10.5px] leading-tight font-medium ${selected ? "text-white" : "text-ink-faint"}`}>
                           {STATUS_LABELS[verbGroup][value]}
                         </span>
                       </button>
@@ -507,7 +510,7 @@ export default function ItemDetailPage() {
                 <span className="text-xs font-medium text-ink-soft">Rating</span>
                 <div className="flex items-center gap-2">
                   <RatingStars value={item.rating} onChange={(v) => patch({ rating: v }, true)} size="md" />
-                  <span className="text-xs text-ink-faint w-7 text-right">{item.rating != null ? item.rating.toFixed(1) : "—"}</span>
+                  {item.rating != null && <span className="text-xs text-ink-faint w-7 text-right">{item.rating.toFixed(1)}</span>}
                 </div>
               </div>
 
@@ -533,15 +536,22 @@ export default function ItemDetailPage() {
 
               <div className="border-t border-base-border" />
 
-              {/* Notes */}
+              {/* Notes — dashed "empty" placeholder look until focused or
+                  there's actually something in it, then a normal solid-
+                  border editor. Clicking anywhere in either state focuses
+                  and drops the cursor into the field natively, no extra
+                  click-handling needed for that part. */}
               <div>
                 <span className="text-xs font-medium text-ink-soft block mb-2">Notes</span>
                 <textarea
-                  className="input min-h-[80px] resize-y w-full text-sm"
+                  className={`input min-h-[80px] resize-y w-full text-sm transition-colors duration-200 ${
+                    !notes && !notesFocused ? "!border-2 !border-dashed hover:!border-accent-dim" : ""
+                  }`}
                   value={notes}
+                  onFocus={() => setNotesFocused(true)}
                   onChange={(e) => { setNotes(e.target.value); setNotesSaved(false); }}
-                  onBlur={saveNotes}
-                  placeholder="Add notes..."
+                  onBlur={() => { setNotesFocused(false); saveNotes(); }}
+                  placeholder="Click to add notes…"
                 />
                 <p className="text-[10px] text-ink-faint mt-1">{notesSaved ? "Saved" : "Saves when you click away"}</p>
               </div>
@@ -577,7 +587,10 @@ export default function ItemDetailPage() {
                 <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
                 Refresh
               </button>
-              <button onClick={handleDelete} className="btn-secondary flex-1 flex items-center justify-center gap-1.5 text-xs text-danger">
+              <button
+                onClick={handleDelete}
+                className="flex-1 flex items-center justify-center gap-1.5 text-xs font-medium py-2 rounded-lg border border-danger/30 bg-danger/10 text-danger hover:bg-danger hover:text-white hover:border-danger active:scale-[0.98] transition-all duration-200"
+              >
                 <Trash2 size={13} />
                 Delete
               </button>

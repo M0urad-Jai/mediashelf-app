@@ -1,6 +1,7 @@
 "use client";
 
 import Image, { ImageProps } from "next/image";
+import Link from "next/link";
 import { ExternalLink, Play } from "lucide-react";
 import type { MediaType } from "@prisma/client";
 import type { ExternalResult } from "@/lib/providers/types";
@@ -10,6 +11,14 @@ import type { ExternalResult } from "@/lib/providers/types";
 // shape to /api/items/find-or-create, which returns whichever item (new
 // or existing) the caller should navigate to.
 export type RelatedItemRef = ExternalResult & { type: MediaType };
+
+// PersonCard/PosterCard hrefs are a mix of in-app routes (/person/123,
+// /collection/456) and external provider pages (imdb.com, anilist.co) —
+// this tells the two apart so internal ones get real client-side
+// navigation via next/link instead of a full-reload new tab.
+function isInternalHref(href: string): boolean {
+  return href.startsWith("/");
+}
 
 // Shared building blocks for the provider-specific "rich details"
 // sections on the item detail page (src/components/detail/*Sections.tsx).
@@ -101,18 +110,36 @@ export function PersonRow({ people }: { people: PersonCardData[] }) {
 }
 
 function PersonCard({ name, subtitle, imageUrl, href }: PersonCardData) {
+  const clickable = !!href;
   const inner = (
-    <div className="flex flex-col gap-1.5 w-[92px] shrink-0 snap-start">
+    <div className={`flex flex-col gap-1.5 w-[92px] shrink-0 snap-start ${clickable ? "group" : ""}`}>
       <div className="relative aspect-square w-full rounded-full overflow-hidden bg-base-raised border border-base-border">
-        {imageUrl && <SafeImg src={imageUrl} alt="" fill sizes="92px" className="object-cover" />}
+        {imageUrl && (
+          <SafeImg
+            src={imageUrl}
+            alt=""
+            fill
+            sizes="92px"
+            className={`object-cover ${clickable ? "transition-transform duration-200 group-hover:scale-110" : ""}`}
+          />
+        )}
       </div>
       <div className="min-w-0 text-center">
-        <div className="text-xs font-medium text-ink truncate">{name}</div>
+        <div className={`text-xs font-medium truncate ${clickable ? "text-ink group-hover:text-accent-bright transition-colors duration-200" : "text-ink"}`}>
+          {name}
+        </div>
         {subtitle && <div className="text-[11px] text-ink-faint truncate">{subtitle}</div>}
       </div>
     </div>
   );
   if (!href) return inner;
+  if (isInternalHref(href)) {
+    return (
+      <Link href={href} className="hover:opacity-80 transition-opacity duration-200">
+        {inner}
+      </Link>
+    );
+  }
   return (
     <a href={href} target="_blank" rel="noreferrer" className="hover:opacity-80 transition-opacity duration-200">
       {inner}
@@ -163,6 +190,13 @@ function PosterCard({ title, subtitle, imageUrl, href, onClick }: PosterCardData
       <button onClick={onClick} className="text-left hover:opacity-90 transition-opacity duration-200">
         {inner}
       </button>
+    );
+  }
+  if (href && isInternalHref(href)) {
+    return (
+      <Link href={href} className="hover:opacity-90 transition-opacity duration-200">
+        {inner}
+      </Link>
     );
   }
   if (href) {
@@ -290,17 +324,36 @@ export function InfoPanel({
         <div className={shownFacts.length ? "pt-5 border-t border-base-border" : ""}>
           <div className="text-[10px] uppercase tracking-wide text-ink-faint mb-2">Where to watch</div>
           <div className="flex items-center gap-2 flex-wrap">
-            {watch!.map((p) => (
-              <div key={p.name} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-base-raised border border-base-border" title={p.name}>
-                {p.logoUrl && (
-                  <div className="w-5 h-5 rounded overflow-hidden relative shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={p.logoUrl} alt="" className="w-full h-full object-cover" />
-                  </div>
-                )}
-                <span className="text-xs text-ink-soft">{p.name}</span>
-              </div>
-            ))}
+            {watch!.map((p) =>
+              watchLink ? (
+                <a
+                  key={p.name}
+                  href={watchLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`Open ${p.name} via JustWatch`}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-base-raised border border-base-border hover:border-accent-dim transition-colors duration-200 cursor-pointer"
+                >
+                  {p.logoUrl && (
+                    <div className="w-5 h-5 rounded overflow-hidden relative shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.logoUrl} alt="" className="w-full h-full object-cover" />
+                    </div>
+                  )}
+                  <span className="text-xs text-ink-soft">{p.name}</span>
+                </a>
+              ) : (
+                <div key={p.name} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-base-raised border border-base-border" title={p.name}>
+                  {p.logoUrl && (
+                    <div className="w-5 h-5 rounded overflow-hidden relative shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.logoUrl} alt="" className="w-full h-full object-cover" />
+                    </div>
+                  )}
+                  <span className="text-xs text-ink-soft">{p.name}</span>
+                </div>
+              )
+            )}
             {watchLink && (
               <a href={watchLink} target="_blank" rel="noreferrer" className="text-[11px] text-ink-faint hover:text-accent-bright ml-1">
                 via JustWatch

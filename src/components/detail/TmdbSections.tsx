@@ -137,14 +137,19 @@ export default function TmdbSections({
             </div>
           )}
           <PersonRow
-            people={data.cast.slice(0, 20).map((c) => ({ name: c.name, subtitle: c.character, imageUrl: c.profileUrl }))}
+            people={data.cast.slice(0, 20).map((c) => ({
+              name: c.name,
+              subtitle: c.character,
+              imageUrl: c.profileUrl,
+              href: `/person/${c.id}`,
+            }))}
           />
         </Section>
       )}
 
       {data.collection && (
         <Section title="Part of a collection">
-          <PosterRow items={[{ title: data.collection.name, imageUrl: data.collection.posterUrl }]} />
+          <PosterRow items={[{ title: data.collection.name, imageUrl: data.collection.posterUrl, href: `/collection/${data.collection.id}` }]} />
         </Section>
       )}
 
@@ -180,7 +185,7 @@ export default function TmdbSections({
 
       {data.trailers.length > 0 && (
         <Section title="Trailers">
-          <TrailerRow trailers={data.trailers.map((t) => ({ name: t.name, url: t.url }))} />
+          <TrailerRow trailers={data.trailers.map((t) => ({ name: t.name, url: t.url, thumbnailUrl: t.thumbnailUrl }))} />
         </Section>
       )}
 

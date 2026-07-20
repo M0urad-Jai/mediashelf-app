@@ -123,7 +123,7 @@ export type TmdbCountry = { iso: string; name: string };
 export type TmdbLanguage = { iso: string; name: string };
 export type TmdbCastMember = { id: number; name: string; character: string; profileUrl: string | null; order: number };
 export type TmdbCrewMember = { id: number; name: string; job: string; department: string; profileUrl: string | null };
-export type TmdbVideo = { id: string; key: string; name: string; site: string; type: string; official: boolean; url: string | null };
+export type TmdbVideo = { id: string; key: string; name: string; site: string; type: string; official: boolean; url: string | null; thumbnailUrl: string | null };
 export type TmdbImage = { url: string; width: number; height: number; aspectRatio: number; language: string | null };
 export type TmdbKeyword = { id: number; name: string };
 export type TmdbCollection = { id: number; name: string; posterUrl: string | null; backdropUrl: string | null };
@@ -241,6 +241,10 @@ export async function getRichDetails(kind: "movie" | "tv", tmdbId: string, regio
     type: v.type,
     official: v.official,
     url: v.site === "YouTube" ? `https://www.youtube.com/watch?v=${v.key}` : null,
+    // YouTube serves a thumbnail at this fixed URL for any video id, no
+    // separate API call needed — hqdefault is guaranteed to exist (unlike
+    // maxresdefault, which 404s for lower-resolution uploads).
+    thumbnailUrl: v.site === "YouTube" ? `https://img.youtube.com/vi/${v.key}/hqdefault.jpg` : null,
   }));
 
   const mapRelated = (r: { id: number; title?: string; name?: string; poster_path: string | null; release_date?: string; first_air_date?: string; vote_average: number | null }): TmdbRelatedTitle => ({
@@ -306,7 +310,12 @@ export async function getRichDetails(kind: "movie" | "tv", tmdbId: string, regio
           backdropUrl: IMG.backdrop(d.belongs_to_collection.backdrop_path),
         }
       : null,
-    trailers: videos.filter((v) => v.type === "Trailer" && v.site === "YouTube"),
+    trailers: videos
+      .filter((v) => v.type === "Trailer" && v.site === "YouTube")
+      // Official trailer first — that's the one a fresh visitor to the
+      // page should see (and click) by default, not whichever fan-made
+      // or regional trailer TMDB happened to list first.
+      .sort((a, b) => Number(b.official) - Number(a.official)),
     otherVideos: videos.filter((v) => !(v.type === "Trailer" && v.site === "YouTube")),
     backdrops: (d.images?.backdrops ?? []).slice(0, 20).map((i: never) => mapImage(i, "w780")),
     posters: (d.images?.posters ?? []).slice(0, 20).map((i: never) => mapImage(i, "w342")),
@@ -382,4 +391,126 @@ export async function getSeasonDetails(tvId: string, seasonNumber: number): Prom
     runtimeMinutes: e.runtime,
     voteAverage: e.vote_average,
   }));
+}
+
+// ---------------------------------------------------------------------
+// Person & collection pages — for making cast/crew and "part of a
+// collection" clickable and land somewhere real, rather than just inert
+// text. Both are single-request lookups (person's own append_to_response
+// bundles their bio + full credit list; a collection response already
+// includes all its member movies with no further fetch needed).
+// ---------------------------------------------------------------------
+
+export type TmdbPersonCredit = { id: number; title: string; character: string | null; job: string | null; posterUrl: string | null; year: number | null; mediaType: "movie" | "tv" };
+
+export type TmdbPersonDetails = {
+  id: number;
+  name: string;
+  biography: string | null;
+  profileUrl: string | null;
+  birthday: string | null;
+  deathday: string | null;
+  placeOfBirth: string | null;
+  knownForDepartment: string | null;
+  homepage: string | null;
+  imdbUrl: string | null;
+  credits: TmdbPersonCredit[];
+};
+
+export async function getPersonDetails(personId: string): Promise<TmdbPersonDetails | null> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return null;
+
+  const res = await fetch(
+    `https://api.themoviedb.org/3/person/${personId}?api_key=${apiKey}&append_to_response=combined_credits,external_ids`,
+    { next: { revalidate: 86400 } }
+  );
+  if (!res.ok) return null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d: any = await res.json();
+
+  type RawCredit = {
+    id: number;
+    title?: string;
+    name?: string;
+    character?: string;
+    job?: string;
+    poster_path: string | null;
+    release_date?: string;
+    first_air_date?: string;
+    media_type: "movie" | "tv";
+    popularity: number;
+  };
+  const cast: RawCredit[] = d.combined_credits?.cast ?? [];
+  const crew: RawCredit[] = d.combined_credits?.crew ?? [];
+  const credits = [...cast, ...crew]
+    .sort((a, b) => b.popularity - a.popularity)
+    .slice(0, 40)
+    .map((c) => ({
+      id: c.id,
+      title: c.title || c.name || "Untitled",
+      character: c.character || null,
+      job: c.job || null,
+      posterUrl: IMG.poster(c.poster_path, "w185"),
+      year: (c.release_date || c.first_air_date) ? Number((c.release_date || c.first_air_date)!.slice(0, 4)) : null,
+      mediaType: c.media_type,
+    }));
+
+  return {
+    id: d.id,
+    name: d.name,
+    biography: d.biography || null,
+    profileUrl: IMG.profile(d.profile_path, "w300"),
+    birthday: d.birthday || null,
+    deathday: d.deathday || null,
+    placeOfBirth: d.place_of_birth || null,
+    knownForDepartment: d.known_for_department || null,
+    homepage: d.homepage || null,
+    imdbUrl: d.external_ids?.imdb_id ? `https://www.imdb.com/name/${d.external_ids.imdb_id}` : null,
+    credits,
+  };
+}
+
+export type TmdbCollectionMember = { id: number; title: string; posterUrl: string | null; year: number | null; overview: string | null; voteAverage: number | null };
+
+export type TmdbCollectionDetails = {
+  id: number;
+  name: string;
+  overview: string | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  parts: TmdbCollectionMember[];
+};
+
+export async function getCollectionDetails(collectionId: string): Promise<TmdbCollectionDetails | null> {
+  const apiKey = process.env.TMDB_API_KEY;
+  if (!apiKey) return null;
+
+  const res = await fetch(`https://api.themoviedb.org/3/collection/${collectionId}?api_key=${apiKey}`, {
+    next: { revalidate: 86400 },
+  });
+  if (!res.ok) return null;
+  const d = await res.json();
+
+  type RawPart = { id: number; title: string; poster_path: string | null; release_date?: string; overview: string | null; vote_average: number | null };
+  const parts: RawPart[] = d.parts ?? [];
+
+  return {
+    id: d.id,
+    name: d.name,
+    overview: d.overview || null,
+    posterUrl: IMG.poster(d.poster_path, "w342"),
+    backdropUrl: IMG.backdrop(d.backdrop_path),
+    parts: parts
+      .filter((p) => p.release_date) // drop unreleased/announced entries with no date to sort by
+      .sort((a, b) => (a.release_date || "").localeCompare(b.release_date || ""))
+      .map((p) => ({
+        id: p.id,
+        title: p.title,
+        posterUrl: IMG.poster(p.poster_path, "w342"),
+        year: p.release_date ? Number(p.release_date.slice(0, 4)) : null,
+        overview: p.overview || null,
+        voteAverage: p.vote_average ?? null,
+      })),
+  };
 }

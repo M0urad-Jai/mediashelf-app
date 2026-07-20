@@ -77,7 +77,7 @@ export default function AniListSections({
     const watchedSet = new Set(watchedEpisodes);
     const allWatched = totalEpisodes !== null && totalEpisodes > 0 && watchedEpisodes.length >= totalEpisodes;
     
-    let next;
+    let next: number[];
     if (allWatched) {
       // Mark all unwatched
       next = [];
@@ -127,7 +127,7 @@ export default function AniListSections({
       </Section>
 
       {totalEpisodes != null && totalEpisodes > 0 && (
-        <Section title={`Episodes (${watchedEpisodes.length}/${totalEpisodes} watched)`}>
+        <Section title="Episodes">
           <div className="flex flex-col gap-2">
             <AniListSeasonRow
               seasonName={SEASON_NAME}
