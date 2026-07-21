@@ -62,6 +62,14 @@ export const MEDIA_CONFIG: Record<
     unitLabel: "chapters",
     drawerCode: "G",
   },
+  GAME: {
+    slug: "games",
+    label: "Games",
+    labelSingular: "Game",
+    creatorLabel: "Developer",
+    unitLabel: "hours",
+    drawerCode: "V",
+  },
 };
 
 export const MEDIA_TYPES = Object.keys(MEDIA_CONFIG) as MediaType[];

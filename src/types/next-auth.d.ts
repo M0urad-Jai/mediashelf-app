@@ -8,6 +8,7 @@ declare module "next-auth" {
       email?: string | null;
       name?: string | null;
       emailVerified?: boolean;
+      hasCompletedOnboarding?: boolean;
     };
   }
 }
@@ -17,5 +18,6 @@ declare module "next-auth/jwt" {
     id?: string;
     securityStamp?: string;
     emailVerified?: boolean;
+    hasCompletedOnboarding?: boolean;
   }
 }

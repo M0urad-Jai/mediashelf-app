@@ -17,13 +17,14 @@ import {
   Tv,
   Sparkles,
   BookMarked,
+  Gamepad2,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import ProfileMenu from "./ProfileMenu";
 
-const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles, MANGA: BookMarked };
+const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles, MANGA: BookMarked, GAME: Gamepad2 };
 
 export default function Sidebar() {
   const pathname = usePathname();

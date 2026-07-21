@@ -12,6 +12,8 @@ export function findItLink(item: Pick<MediaItem, "type" | "title" | "externalUrl
         ? "View on Open Library"
         : item.type === "ALBUM"
         ? "View on MusicBrainz"
+        : item.type === "GAME"
+        ? "View on RAWG"
         : "View on AniList";
     return { url: item.externalUrl, label };
   }
@@ -31,6 +33,8 @@ export function findItLink(item: Pick<MediaItem, "type" | "title" | "externalUrl
       return { url: `https://anilist.co/search/anime?search=${q}`, label: "Find where to watch" };
     case "MANGA":
       return { url: `https://anilist.co/search/manga?search=${q}`, label: "Find where to read" };
+    case "GAME":
+      return { url: `https://rawg.io/search?query=${q}`, label: "Find where to play" };
     default:
       return { url: `https://www.google.com/search?q=${q}`, label: "Search the web" };
   }

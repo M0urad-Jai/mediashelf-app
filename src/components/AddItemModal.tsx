@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { MediaType } from "@prisma/client";
-import { Search, Check, BookOpen, Film, Disc3, Tv, Sparkles, BookMarked } from "lucide-react";
+import { Search, Check, BookOpen, Film, Disc3, Tv, Sparkles, BookMarked, Gamepad2 } from "lucide-react";
 import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
 import { ExternalResult } from "@/lib/providers/types";
 import { quickAddItem } from "@/lib/quickAdd";
@@ -18,6 +18,7 @@ const TYPE_ICON: Record<MediaType, React.ComponentType<{ size?: number; classNam
   SHOW: Tv,
   ANIME: Sparkles,
   MANGA: BookMarked,
+  GAME: Gamepad2,
 };
 
 export default function AddItemModal({

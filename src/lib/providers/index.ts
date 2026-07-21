@@ -4,6 +4,7 @@ import { searchBooks } from "./openLibrary";
 import { searchMovies, searchShows } from "./tmdb";
 import { searchAlbums } from "./musicbrainz";
 import { searchAnime, searchManga } from "./anilist";
+import { searchGames } from "./rawg";
 
 export async function searchExternal(
   type: MediaType,
@@ -24,6 +25,8 @@ export async function searchExternal(
       return searchAnime(query);
     case "MANGA":
       return searchManga(query);
+    case "GAME":
+      return searchGames(query);
     default:
       return [];
   }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useSession } from "next-auth/react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import MobileNav from "./MobileNav";
@@ -10,11 +10,12 @@ import MobileFab from "./MobileFab";
 import EmailVerificationBanner from "./EmailVerificationBanner";
 import NotificationPoller from "./NotificationPoller";
 
-const BARE_LAYOUT_ROUTES = ["/login", "/register", "/verify-email"];
+const BARE_LAYOUT_ROUTES = ["/login", "/register", "/verify-email", "/onboarding"];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { status } = useSession();
+  const router = useRouter();
+  const { status, data: session } = useSession();
   const isBareLayoutRoute = BARE_LAYOUT_ROUTES.includes(pathname);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -24,6 +25,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     scrollRef.current?.scrollTo(0, 0);
   }, [pathname]);
+
+  // First-run wizard — send a freshly-registered user there once, before
+  // anything else. Settings has a "Redo setup" link back to it later.
+  useEffect(() => {
+    if (status === "authenticated" && session?.user?.hasCompletedOnboarding === false && pathname !== "/onboarding") {
+      router.replace("/onboarding");
+    }
+  }, [status, session, pathname, router]);
 
   if (isBareLayoutRoute || status !== "authenticated") {
     return <main className="min-h-screen">{children}</main>;

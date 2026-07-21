@@ -20,6 +20,7 @@ enum MediaType {
   SHOW
   ANIME
   MANGA
+  GAME
 }
 
 enum ItemStatus {
@@ -72,6 +73,12 @@ model User {
   // itself is never stored — only a SHA-256 hash of it — so a DB read
   // alone can't be used to impersonate the verification link.
   emailVerified           Boolean                  @default(false)
+  // One-time first-login setup wizard (src/app/onboarding). Preferences
+  // is a free-form snapshot of the choices made there (favorite types,
+  // default status, calendar/notification opt-ins, provider prefs) —
+  // editable later from Settings, this is just the initial capture.
+  hasCompletedOnboarding Boolean @default(false)
+  onboardingPreferences  Json?
   emailVerifiedAt         DateTime?
   emailVerificationTokens EmailVerificationToken[]
   items        MediaItem[]
@@ -168,6 +175,15 @@ model MediaItem {
   // automatically (see src/app/library/[type]/[id]/page.tsx) so the
   // existing progress bars elsewhere in the app don't need special-casing.
   episodeProgress Json?
+
+  // Short tagline for card display — cheaper than the full overview.
+  // Populated at add-time same as genre/runtime, best-effort per provider.
+  tagline String?
+  // When true, future release/episode dates are auto-synced into
+  // CalendarEvent (see /api/items/[id]/calendar-sync). Disabling removes
+  // the auto-generated ones (type RELEASE/EPISODE) but leaves any
+  // manually-scheduled REWATCH events for this item alone.
+  calendarTrackingEnabled Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -17,6 +17,9 @@ import {
   XCircle,
   RefreshCw,
   MessageCircle,
+  CalendarCheck,
+  CalendarPlus,
+  Clock,
   ImagePlus,
 } from "lucide-react";
 import { MEDIA_CONFIG, slugToMediaType, QUEUE_PRIORITIES, QUEUE_CONFIG } from "@/lib/mediaConfig";
@@ -27,6 +30,7 @@ import TmdbSections from "@/components/detail/TmdbSections";
 import AniListSections from "@/components/detail/AniListSections";
 import OpenLibrarySections from "@/components/detail/OpenLibrarySections";
 import MusicBrainzSections from "@/components/detail/MusicBrainzSections";
+import GameSections from "@/components/detail/GameSections";
 import PosterPickerModal from "@/components/detail/PosterPickerModal";
 import RelatedAddDialog from "@/components/detail/RelatedAddDialog";
 import type { RelatedItemRef } from "@/components/detail/shared";
@@ -34,27 +38,31 @@ import type { TmdbRichDetails } from "@/lib/providers/tmdb";
 import type { AniListRichDetails } from "@/lib/providers/anilist";
 import type { OpenLibraryRichDetails } from "@/lib/providers/openLibrary";
 import type { MusicBrainzRichDetails } from "@/lib/providers/musicbrainz";
+import type { RawgRichDetails } from "@/lib/providers/rawg";
 
 // Which verb group a media type belongs to, so status labels read naturally
 // ("Watched" for a movie, "Read" for a book, "Listened" for an album)
 // instead of a one-size-fits-all label. Mirrors the verbFor() grouping
 // already used on the dashboard.
-const VERB_GROUP: Record<MediaType, "watch" | "read" | "listen"> = {
+const VERB_GROUP: Record<MediaType, "watch" | "read" | "listen" | "play"> = {
   MOVIE: "watch", SHOW: "watch", ANIME: "watch",
   BOOK: "read", MANGA: "read",
   ALBUM: "listen",
+  GAME: "play",
 };
 
-const STATUS_LABELS: Record<"watch" | "read" | "listen", Record<ItemStatus, string>> = {
+const STATUS_LABELS: Record<"watch" | "read" | "listen" | "play", Record<ItemStatus, string>> = {
   watch: { PLANNED: "To Watch", IN_PROGRESS: "Watching", COMPLETED: "Watched", DNF: "DNF" },
   read: { PLANNED: "To Read", IN_PROGRESS: "Reading", COMPLETED: "Read", DNF: "DNF" },
   listen: { PLANNED: "To Listen", IN_PROGRESS: "Listening", COMPLETED: "Listened", DNF: "DNF" },
+  play: { PLANNED: "To Play", IN_PROGRESS: "Playing", COMPLETED: "Completed", DNF: "Dropped" },
 };
 
-const REWATCH_LABEL: Record<"watch" | "read" | "listen", { action: string; pastPlural: string }> = {
+const REWATCH_LABEL: Record<"watch" | "read" | "listen" | "play", { action: string; pastPlural: string }> = {
   watch: { action: "Log a rewatch", pastPlural: "Watched" },
   read: { action: "Log a reread", pastPlural: "Read" },
   listen: { action: "Log a relisten", pastPlural: "Listened" },
+  play: { action: "Log a replay", pastPlural: "Played" },
 };
 
 const STATUS_ORDER: { value: ItemStatus; icon: typeof Bookmark; color: string }[] = [
@@ -113,6 +121,7 @@ export default function ItemDetailPage() {
   const [notesFocused, setNotesFocused] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [calendarSyncing, setCalendarSyncing] = useState(false);
   const [notFoundState, setNotFoundState] = useState(false);
   const [richData, setRichData] = useState<unknown>(null);
   const [richLoading, setRichLoading] = useState(false);
@@ -255,6 +264,20 @@ export default function ItemDetailPage() {
     toast.push("Logged", "success");
   }
 
+  async function handleToggleCalendar() {
+    if (!item || calendarSyncing) return;
+    setCalendarSyncing(true);
+    const method = item.calendarTrackingEnabled ? "DELETE" : "POST";
+    const res = await fetch(`/api/items/${item.id}/calendar-sync`, { method });
+    if (res.ok) {
+      setItem({ ...item, calendarTrackingEnabled: !item.calendarTrackingEnabled });
+      toast.push(item.calendarTrackingEnabled ? "Removed from calendar" : "Tracking in calendar", "success");
+    } else {
+      toast.push("Couldn't update calendar tracking", "error");
+    }
+    setCalendarSyncing(false);
+  }
+
   async function handleRefresh() {
     setRefreshing(true);
     await Promise.all([load(), loadRichDetails(true)]);
@@ -388,7 +411,6 @@ export default function ItemDetailPage() {
 
   const link = findItLink(item);
   const genreTags = item.genres ? item.genres.split(",").map((g) => g.trim()).filter(Boolean) : item.genre ? [item.genre] : [];
-  const metaLine = [item.year, item.runtimeMinutes ? `${item.runtimeMinutes} min` : null].filter(Boolean).join("  ");
   const verbGroup = VERB_GROUP[type];
   const posterCandidates = getPosterCandidates(item, richData);
   const backdropUrl = getBackdropUrl(item, richData);
@@ -396,8 +418,6 @@ export default function ItemDetailPage() {
   const currentIndex = siblings?.findIndex((s) => s.id === item.id) ?? -1;
   const nextSibling = siblings && currentIndex >= 0 ? siblings[currentIndex - 1] : undefined; // desc order: index-1 is more recent/"next"
   const prevSibling = siblings && currentIndex >= 0 ? siblings[currentIndex + 1] : undefined;
-  const adjacentLink = nextSibling ?? prevSibling;
-  const adjacentIsNext = !!nextSibling;
 
   return (
     <div className="relative">
@@ -425,16 +445,20 @@ export default function ItemDetailPage() {
           <Link href={`/library/${cfg.slug}`} className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 shrink-0">
             ← Back to {cfg.label}
           </Link>
-          {adjacentLink && (
-            <Link
-              href={`/library/${cfg.slug}/${adjacentLink.id}`}
-              className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 min-w-0 truncate"
-            >
-              {!adjacentIsNext && <ChevronLeft size={15} className="shrink-0" />}
-              <span className="truncate">{adjacentLink.title}</span>
-              {adjacentIsNext && <ChevronRight size={15} className="shrink-0" />}
-            </Link>
-          )}
+          <div className="flex items-center gap-4 min-w-0">
+            {prevSibling && (
+              <Link href={`/library/${cfg.slug}/${prevSibling.id}`} className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 min-w-0 truncate">
+                <ChevronLeft size={15} className="shrink-0" />
+                <span className="truncate">{prevSibling.title}</span>
+              </Link>
+            )}
+            {nextSibling && (
+              <Link href={`/library/${cfg.slug}/${nextSibling.id}`} className="text-ink-faint text-sm hover:text-ink-soft inline-flex items-center gap-1 min-w-0 truncate">
+                <span className="truncate">{nextSibling.title}</span>
+                <ChevronRight size={15} className="shrink-0" />
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-8 items-start">
@@ -473,9 +497,23 @@ export default function ItemDetailPage() {
             <section className="surface-card rounded-card p-4 space-y-4">
               {/* Status */}
               <div>
-                <h2 className="text-xs font-medium text-ink-soft mb-3">
-                  {verbGroup === "watch" ? "Watch Status" : verbGroup === "read" ? "Read Status" : "Listen Status"}
-                </h2>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-xs font-medium text-ink-soft">
+                    {verbGroup === "watch" ? "Watch Status" : verbGroup === "read" ? "Read Status" : verbGroup === "play" ? "Play Status" : "Listen Status"}
+                  </h2>
+                  {["MOVIE", "SHOW", "ANIME", "GAME"].includes(item.type) && (
+                    <button
+                      onClick={handleToggleCalendar}
+                      disabled={calendarSyncing}
+                      title={item.calendarTrackingEnabled ? "Tracking in calendar — click to stop" : "Track upcoming releases in calendar"}
+                      className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors duration-200 ${
+                        item.calendarTrackingEnabled ? "bg-accent/15 text-accent-bright" : "text-ink-faint hover:bg-base-raised hover:text-ink-soft"
+                      }`}
+                    >
+                      {item.calendarTrackingEnabled ? <CalendarCheck size={16} /> : <CalendarPlus size={16} />}
+                    </button>
+                  )}
+                </div>
                 <div className="flex border border-base-border rounded-xl overflow-hidden">
                   {STATUS_ORDER.map(({ value, icon: Icon, color }, i) => {
                     const selected = item.status === value;
@@ -622,8 +660,17 @@ export default function ItemDetailPage() {
           {/* Right column — everything about the item itself */}
           <div className="min-w-0">
             <h1 className="font-display text-3xl font-semibold leading-tight">{item.title}</h1>
-            {item.creator && <p className="text-ink-soft mt-1.5">{item.creator}</p>}
-            {metaLine && <p className="text-ink-faint text-sm mt-1">{metaLine}</p>}
+            <div className="flex items-center gap-1.5 flex-wrap text-sm text-ink-faint mt-1.5">
+              {item.creator && <span className="text-ink-soft">{item.creator}</span>}
+              {item.creator && item.year && <span>·</span>}
+              {item.year && <span>{item.year}</span>}
+              {item.runtimeMinutes && (
+                <span className="inline-flex items-center gap-1">
+                  <Clock size={12} />
+                  {item.runtimeMinutes} min
+                </span>
+              )}
+            </div>
 
             {!richData && genreTags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-3">
@@ -732,6 +779,8 @@ function RichSections({
       return <OpenLibrarySections data={data as OpenLibraryRichDetails} />;
     case "MUSICBRAINZ":
       return <MusicBrainzSections data={data as MusicBrainzRichDetails} />;
+    case "RAWG":
+      return <GameSections data={data as RawgRichDetails} />;
     default:
       return item.overview ? (
         <div className="mb-6">
@@ -779,6 +828,10 @@ function getBackdropUrl(item: MediaItem, richData: unknown): string | null {
     const d = richData as AniListRichDetails;
     return d.bannerUrl || item.coverUrl;
   }
+  if (item.externalSource === "RAWG" && richData) {
+    const d = richData as RawgRichDetails;
+    return d.screenshots[0] || item.coverUrl;
+  }
   return item.coverUrl;
 }
 
@@ -788,6 +841,7 @@ function sourceLabel(externalSource: string | null) {
     case "OPEN_LIBRARY": return "Open Library";
     case "MUSICBRAINZ": return "MusicBrainz";
     case "ANILIST": return "AniList";
+    case "RAWG": return "RAWG";
     default: return "Source";
   }
 }

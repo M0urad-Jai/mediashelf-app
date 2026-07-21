@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, Clock } from "lucide-react";
 import { MediaItem } from "@prisma/client";
 import RatingStars from "./RatingStars";
 import StatusStamp from "./StatusStamp";
@@ -142,16 +142,16 @@ export default function ItemCard({
           {item.title}
         </h3>
         
-        {/* Creator and Year on the same line */}
-        <div className="flex items-center gap-1.5">
-          {item.creator && (
-            <span className="text-xs text-ink-faint truncate">{item.creator}</span>
-          )}
-          {item.creator && item.year && (
-            <span className="text-xs text-ink-faint">•</span>
-          )}
-          {item.year && (
-            <span className="text-xs text-ink-faint shrink-0">{item.year}</span>
+        {/* Creator, year, runtime — icon-separated instead of a plain line */}
+        <div className="flex items-center gap-1.5 flex-wrap text-xs text-ink-faint">
+          {item.creator && <span className="truncate">{item.creator}</span>}
+          {item.creator && item.year && <span>·</span>}
+          {item.year && <span className="shrink-0">{item.year}</span>}
+          {item.runtimeMinutes && (
+            <span className="inline-flex items-center gap-0.5 shrink-0">
+              <Clock size={10} />
+              {item.runtimeMinutes}m
+            </span>
           )}
         </div>
       </div>

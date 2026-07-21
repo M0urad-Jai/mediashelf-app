@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { BookOpen, Bug, Lightbulb } from "lucide-react";
 import { SectionCard } from "./shared";
 
@@ -13,6 +14,11 @@ export default function HelpTab() {
 
   return (
     <div className="flex flex-col gap-6">
+      <SectionCard title="Setup wizard">
+        <p className="text-ink-soft text-sm mb-3">Redo the first-run setup (favorite types, calendar, notifications).</p>
+        <Link href="/onboarding" className="btn-secondary inline-block">Redo setup</Link>
+      </SectionCard>
+
       <SectionCard title="Documentation">
         <p className="text-ink-soft text-sm leading-relaxed flex items-start gap-2 max-w-md">
           <BookOpen size={15} className="mt-0.5 shrink-0 text-ink-faint" />

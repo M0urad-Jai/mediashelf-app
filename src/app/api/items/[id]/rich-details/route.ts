@@ -1,17 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/requireUser";
-import { getRichDetails as getTmdbRichDetails } from "@/lib/providers/tmdb";
-import { getRichDetails as getAniListRichDetails } from "@/lib/providers/anilist";
+import { getRichDetails as getTmdbRichDetails, TmdbRichDetails } from "@/lib/providers/tmdb";
+import { getRichDetails as getAniListRichDetails, AniListRichDetails } from "@/lib/providers/anilist";
 import { getRichDetails as getOpenLibraryRichDetails } from "@/lib/providers/openLibrary";
 import { getRichDetails as getMusicBrainzRichDetails } from "@/lib/providers/musicbrainz";
+import { getRichDetails as getRawgRichDetails, RawgRichDetails } from "@/lib/providers/rawg";
+import { syncCalendarForItem } from "@/lib/calendarSync";
 
 export const dynamic = "force-dynamic";
 
-// Rich payloads reference things that legitimately change (vote counts,
-// "in production" status, next airing episode) but not so often that
-// every page view needs a fresh fetch — a week keeps the source APIs
-// from being hit on every visit while still catching most updates.
 const RICH_METADATA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function fetchForItem(type: string, externalSource: string, externalId: string): Promise<unknown> {
@@ -24,17 +22,28 @@ async function fetchForItem(type: string, externalSource: string, externalId: st
       return getOpenLibraryRichDetails(externalId);
     case "MUSICBRAINZ":
       return getMusicBrainzRichDetails(externalId);
+    case "RAWG":
+      return getRawgRichDetails(externalId);
     default:
       return null;
   }
 }
 
-// GET /api/items/[id]/rich-details — comprehensive provider metadata
-// (cast, crew, images, seasons, editions, staff, release history, etc.),
-// cached on the item and refreshed when stale or when ?refresh=1 is
-// passed (wired to the detail page's "Refresh" button). Only meaningful
-// for items linked to a supported external source; manual entries get
-// { data: null }.
+// Best-effort short tagline for card display, whatever the provider has.
+function extractTagline(externalSource: string, data: unknown): string | null {
+  if (externalSource === "TMDB") return (data as TmdbRichDetails).tagline || null;
+  if (externalSource === "RAWG") return (data as RawgRichDetails).tagline || null;
+  if (externalSource === "ANILIST") {
+    const d = data as AniListRichDetails;
+    return d.description ? d.description.split(/(?<=[.!?])\s/)[0].slice(0, 140) : null;
+  }
+  return null;
+}
+
+// GET /api/items/[id]/rich-details — comprehensive provider metadata,
+// cached on the item and refreshed when stale or ?refresh=1. Also keeps
+// `tagline` (card display) and calendar tracking (if enabled) in sync
+// whenever fresh data comes in.
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const auth = await requireUserId();
   if (auth instanceof NextResponse) return auth;
@@ -61,12 +70,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   if (data) {
     const updated = await prisma.mediaItem.update({
       where: { id: item.id },
-      data: { richMetadata: data as never, richMetadataFetchedAt: new Date() },
+      data: {
+        richMetadata: data as never,
+        richMetadataFetchedAt: new Date(),
+        tagline: extractTagline(item.externalSource, data),
+      },
     });
+    if (updated.calendarTrackingEnabled) await syncCalendarForItem(updated, data);
     return NextResponse.json({ data: updated.richMetadata, source: item.externalSource, fetchedAt: updated.richMetadataFetchedAt });
   }
 
-  // Fetch failed (rate limit, source down, etc.) — fall back to whatever
-  // was cached before, rather than blanking out a previously-working page.
   return NextResponse.json({ data: item.richMetadata, source: item.externalSource, fetchedAt: item.richMetadataFetchedAt });
 }
