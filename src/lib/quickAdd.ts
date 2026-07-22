@@ -18,7 +18,7 @@ export async function quickAddItem(type: MediaType, result: ExternalResult): Pro
   let genres: string | null = null;
   let runtimeMinutes: number | null = null;
 
-  if ((type === "MOVIE" || type === "SHOW") && result.externalSource === "TMDB" && result.externalId) {
+  if ((type === "MOVIE" || type === "SHOW" || type === "ANIME") && result.externalSource === "TMDB" && result.externalId) {
     try {
       const res = await fetch(`/api/search/details?type=${type}&id=${result.externalId}`);
       if (res.ok) {

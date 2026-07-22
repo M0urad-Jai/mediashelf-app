@@ -20,7 +20,9 @@ export async function GET(
   if (!item || item.userId !== auth) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
-  if (item.type !== "SHOW" || item.externalSource !== "TMDB" || !item.externalId) {
+  // Anime is tracked exactly like a show now — same TMDB season/episode
+  // endpoint applies to either type.
+  if ((item.type !== "SHOW" && item.type !== "ANIME") || item.externalSource !== "TMDB" || !item.externalId) {
     return NextResponse.json({ episodes: [] });
   }
 

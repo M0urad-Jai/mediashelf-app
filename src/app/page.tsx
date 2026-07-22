@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { MediaItem, MediaType, ItemStatus } from "@prisma/client";
-import { BookOpen, Film, Disc3, Tv, Sparkles, BookMarked, Star, Gamepad2 } from "lucide-react";
-import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
+import { Star } from "lucide-react";
+import { MEDIA_CONFIG, MEDIA_TYPES, MEDIA_ICONS } from "@/lib/mediaConfig";
 import { useSession } from "next-auth/react";
 
 type StatsResponse = {
@@ -17,8 +17,6 @@ type StatsResponse = {
   inProgressPerType: Record<MediaType, number>;
   averageRating: number | null;
 };
-
-const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles, MANGA: BookMarked, GAME: Gamepad2 };
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
   PLANNED: "Planned",

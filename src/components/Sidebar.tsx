@@ -11,20 +11,12 @@ import {
   Search,
   FolderHeart,
   BarChart3,
-  BookOpen,
-  Film,
-  Disc3,
-  Tv,
-  Sparkles,
-  BookMarked,
-  Gamepad2,
+  Heart,
   PanelLeftClose,
   PanelLeftOpen,
 } from "lucide-react";
-import { MEDIA_CONFIG, MEDIA_TYPES } from "@/lib/mediaConfig";
+import { MEDIA_CONFIG, MEDIA_TYPES, MEDIA_ICONS } from "@/lib/mediaConfig";
 import ProfileMenu from "./ProfileMenu";
-
-const MEDIA_ICONS = { BOOK: BookOpen, MOVIE: Film, ALBUM: Disc3, SHOW: Tv, ANIME: Sparkles, MANGA: BookMarked, GAME: Gamepad2 };
 
 export default function Sidebar() {
   const pathname = usePathname();
@@ -108,6 +100,7 @@ export default function Sidebar() {
         )}
         {collapsed && <Divider />}
         <NavItem href="/library" active={pathname === "/library"} icon={Library} label="All Media" collapsed={collapsed} />
+        <NavItem href="/favorites" active={pathname === "/favorites"} icon={Heart} label="Favorites" collapsed={collapsed} />
         {MEDIA_TYPES.map((type) => {
           const cfg = MEDIA_CONFIG[type];
           const href = `/library/${cfg.slug}`;

@@ -1,20 +1,27 @@
 import { MediaItem } from "@prisma/client";
 
-export function findItLink(item: Pick<MediaItem, "type" | "title" | "externalUrl">): {
+export function findItLink(
+  item: Pick<MediaItem, "type" | "title" | "externalUrl" | "externalSource">
+): {
   url: string;
   label: string;
 } {
   if (item.externalUrl) {
+    // Base the "view on..." label on the actual source the item was added
+    // from, not just its type — anime is now added from TMDB by default,
+    // but older libraries may still have anime items sourced from AniList.
     const label =
-      item.type === "MOVIE" || item.type === "SHOW"
+      item.externalSource === "TMDB"
         ? "View on TMDB"
-        : item.type === "BOOK"
+        : item.externalSource === "OPEN_LIBRARY"
         ? "View on Open Library"
-        : item.type === "ALBUM"
+        : item.externalSource === "MUSICBRAINZ"
         ? "View on MusicBrainz"
-        : item.type === "GAME"
+        : item.externalSource === "RAWG"
         ? "View on RAWG"
-        : "View on AniList";
+        : item.externalSource === "ANILIST"
+        ? "View on AniList"
+        : "View source";
     return { url: item.externalUrl, label };
   }
 
@@ -24,13 +31,13 @@ export function findItLink(item: Pick<MediaItem, "type" | "title" | "externalUrl
   switch (item.type) {
     case "MOVIE":
     case "SHOW":
+    case "ANIME":
+      // Anime is tracked as a show now — same "where to watch" fallback.
       return { url: `https://www.justwatch.com/us/search?q=${q}`, label: "Find where to watch" };
     case "BOOK":
       return { url: `https://openlibrary.org/search?q=${q}`, label: "Find where to read" };
     case "ALBUM":
       return { url: `https://open.spotify.com/search/${q}`, label: "Find where to listen" };
-    case "ANIME":
-      return { url: `https://anilist.co/search/anime?search=${q}`, label: "Find where to watch" };
     case "MANGA":
       return { url: `https://anilist.co/search/manga?search=${q}`, label: "Find where to read" };
     case "GAME":

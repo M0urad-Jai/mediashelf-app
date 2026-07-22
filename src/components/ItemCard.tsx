@@ -3,11 +3,12 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { Trash2, Clock } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { MediaItem } from "@prisma/client";
 import RatingStars from "./RatingStars";
 import StatusStamp from "./StatusStamp";
-import { MEDIA_CONFIG } from "@/lib/mediaConfig";
+import { MEDIA_CONFIG, MEDIA_ICONS } from "@/lib/mediaConfig";
+import { getPrimaryStudio } from "@/lib/primaryStudio";
 import { useToast } from "./ToastProvider";
 
 export default function ItemCard({
@@ -20,6 +21,8 @@ export default function ItemCard({
   onDeleted?: () => void;
 }) {
   const cfg = MEDIA_CONFIG[item.type];
+  const Icon = MEDIA_ICONS[item.type];
+  const studio = getPrimaryStudio(item);
   const toast = useToast();
   const [deleting, setDeleting] = useState(false);
   const hasProgress = item.status === "IN_PROGRESS" && item.progress != null && item.totalUnits;
@@ -60,9 +63,12 @@ export default function ItemCard({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium truncate">{item.title}</div>
+          <div className="text-sm font-medium flex items-center gap-1.5 min-w-0">
+            <Icon size={12} className="text-ink-faint shrink-0" />
+            <span className="truncate min-w-0">{item.title}</span>
+          </div>
           <div className="text-xs text-ink-faint truncate">
-            {[item.creator, item.year].filter(Boolean).join(" · ")}
+            {[studio, item.year].filter(Boolean).join(" · ")}
           </div>
         </div>
         <RatingStars value={item.rating} />
@@ -137,22 +143,17 @@ export default function ItemCard({
 
       {/* Information Below Poster */}
       <div className="flex flex-col gap-0.5">
-        {/* Title */}
-        <h3 className="font-display text-sm font-medium leading-snug text-ink line-clamp-2">
-          {item.title}
+        {/* Title, with a small media-type icon for quick scanning */}
+        <h3 className="font-display text-sm font-medium leading-snug text-ink flex items-start gap-1.5">
+          <Icon size={12} className="text-ink-faint shrink-0 mt-1" />
+          <span className="line-clamp-2 min-w-0">{item.title}</span>
         </h3>
-        
-        {/* Creator, year, runtime — icon-separated instead of a plain line */}
+
+        {/* Studio/label/publisher (whichever fits the type), then year */}
         <div className="flex items-center gap-1.5 flex-wrap text-xs text-ink-faint">
-          {item.creator && <span className="truncate">{item.creator}</span>}
-          {item.creator && item.year && <span>·</span>}
+          {studio && <span className="truncate">{studio}</span>}
+          {studio && item.year && <span>·</span>}
           {item.year && <span className="shrink-0">{item.year}</span>}
-          {item.runtimeMinutes && (
-            <span className="inline-flex items-center gap-0.5 shrink-0">
-              <Clock size={10} />
-              {item.runtimeMinutes}m
-            </span>
-          )}
         </div>
       </div>
     </Link>

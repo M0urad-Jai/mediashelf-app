@@ -1,9 +1,9 @@
 import { MediaType } from "@prisma/client";
 import { ExternalResult } from "./types";
 import { searchBooks } from "./openLibrary";
-import { searchMovies, searchShows } from "./tmdb";
+import { searchMovies, searchShows, searchAnime } from "./tmdb";
 import { searchAlbums } from "./musicbrainz";
-import { searchAnime, searchManga } from "./anilist";
+import { searchManga } from "./anilist";
 import { searchGames } from "./rawg";
 
 export async function searchExternal(
@@ -22,6 +22,7 @@ export async function searchExternal(
     case "ALBUM":
       return searchAlbums(query);
     case "ANIME":
+      // TMDB is now the primary source for anime — same as shows.
       return searchAnime(query);
     case "MANGA":
       return searchManga(query);

@@ -1,4 +1,19 @@
 import { MediaType, ItemStatus, QueuePriority } from "@prisma/client";
+import type { ComponentType } from "react";
+import { BookOpen, Film, Disc3, Tv, Sparkles, BookMarked, Gamepad2 } from "lucide-react";
+
+// Single source of truth for the icon that represents each media type —
+// used by the sidebar nav, the dashboard, and ItemCard, so every part of
+// the app that shows a media-type icon stays visually consistent.
+export const MEDIA_ICONS: Record<MediaType, ComponentType<{ size?: number; className?: string }>> = {
+  BOOK: BookOpen,
+  MOVIE: Film,
+  ALBUM: Disc3,
+  SHOW: Tv,
+  ANIME: Sparkles,
+  MANGA: BookMarked,
+  GAME: Gamepad2,
+};
 
 // Everything the UI needs to know to render each media type consistently.
 // Add a new media type by adding one entry here + one enum value in

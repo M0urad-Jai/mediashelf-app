@@ -7,7 +7,7 @@ import { toPublicItem, toPublicItems } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/items?type=BOOK&status=IN_PROGRESS&search=ishiguro&sort=-updatedAt
+// GET /api/items?type=BOOK&status=IN_PROGRESS&search=ishiguro&sort=-updatedAt&favorite=1
 export async function GET(req: NextRequest) {
   const auth = await requireUserId();
   if (auth instanceof NextResponse) return auth;
@@ -19,10 +19,15 @@ export async function GET(req: NextRequest) {
   const status = searchParams.get("status") as ItemStatus | null;
   const search = searchParams.get("search")?.trim();
   const sort = searchParams.get("sort") ?? "-updatedAt";
+  // "1"/"true" → only favorites. Any other value (or absent) → no filter,
+  // so this stays additive to the existing type/status/search filters
+  // rather than requiring a separate endpoint for the Favorites page.
+  const favoriteOnly = ["1", "true"].includes((searchParams.get("favorite") ?? "").toLowerCase());
 
   const where: Prisma.MediaItemWhereInput = { userId };
   if (type) where.type = type;
   if (status) where.status = status;
+  if (favoriteOnly) where.isFavorite = true;
   if (search) {
     // Note: this only matches title/creator/genre — notes are encrypted
     // at rest and can't be searched with a plain SQL `contains`.

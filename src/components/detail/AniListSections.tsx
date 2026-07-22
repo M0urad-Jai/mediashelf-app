@@ -64,6 +64,10 @@ export default function AniListSections({
 
   const watchedEpisodes = episodeProgress[FLAT_SEASON_KEY] ?? [];
   const totalEpisodes = !isManga ? data.episodes : null;
+  // Only mark the last episode "Final" once AniList itself considers the
+  // series finished — an ongoing anime's most-recently-released episode
+  // isn't necessarily its last one.
+  const isFinished = data.status === "FINISHED";
 
   function toggleEpisode(episodeNumber: number) {
     const watchedSet = new Set(watchedEpisodes);
@@ -92,7 +96,7 @@ export default function AniListSections({
     return {
       externalSource: "ANILIST",
       externalId: String(id),
-      type: ANILIST_TYPE_TO_MEDIA_TYPE[anilistType as "ANIME" | "MANGA"] ?? "ANIME",
+      type: ANILIST_TYPE_TO_MEDIA_TYPE[anilistType as "ANIME" | "MANGA"] ?? (isManga ? "MANGA" : "ANIME"),
       title,
       creator: null,
       year: null,
@@ -135,6 +139,7 @@ export default function AniListSections({
               watchedEpisodes={watchedEpisodes}
               onToggleEpisode={toggleEpisode}
               onToggleSeason={toggleSeason}
+              isFinished={isFinished}
             />
           </div>
         </Section>
@@ -202,7 +207,7 @@ export default function AniListSections({
             items={data.recommendations.map((r) => ({
               title: r.title,
               imageUrl: r.coverUrl,
-              onClick: () => onOpenRelated(relatedRef(r.title, r.coverUrl, "ANIME", r.id)),
+              onClick: () => onOpenRelated(relatedRef(r.title, r.coverUrl, r.type, r.id)),
             }))}
           />
         </Section>
@@ -241,12 +246,14 @@ function AniListSeasonRow({
   watchedEpisodes,
   onToggleEpisode,
   onToggleSeason,
+  isFinished,
 }: {
   seasonName: string;
   totalEpisodes: number;
   watchedEpisodes: number[];
   onToggleEpisode: (episodeNumber: number) => void;
   onToggleSeason: () => void;
+  isFinished: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -293,16 +300,22 @@ function AniListSeasonRow({
           <div className="grid grid-cols-8 sm:grid-cols-10 gap-1.5">
             {Array.from({ length: totalEpisodes }, (_, i) => i + 1).map((ep) => {
               const watched = watchedSet.has(ep);
+              const isFinalEpisode = isFinished && ep === totalEpisodes;
               return (
                 <button
                   key={ep}
                   onClick={() => onToggleEpisode(ep)}
-                  title={`Episode ${ep}${watched ? " — watched" : ""}`}
-                  className={`aspect-square rounded-md text-[11px] font-medium flex items-center justify-center transition-colors duration-150 ${
+                  title={`Episode ${ep}${watched ? " — watched" : ""}${isFinalEpisode ? " (Final)" : ""}`}
+                  className={`relative aspect-square rounded-md text-[11px] font-medium flex items-center justify-center transition-colors duration-150 ${
                     watched ? "bg-accent-bright text-white" : "bg-base-raised border border-base-border text-ink-faint hover:border-accent-dim"
-                  }`}
+                  } ${isFinalEpisode ? "ring-2 ring-danger/60" : ""}`}
                 >
                   {watched ? <Check size={12} /> : ep}
+                  {isFinalEpisode && (
+                    <span className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-danger text-white text-[7px] font-bold flex items-center justify-center leading-none">
+                      F
+                    </span>
+                  )}
                 </button>
               );
             })}

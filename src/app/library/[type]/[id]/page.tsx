@@ -21,6 +21,7 @@ import {
   CalendarPlus,
   Clock,
   ImagePlus,
+  Heart,
 } from "lucide-react";
 import { MEDIA_CONFIG, slugToMediaType, QUEUE_PRIORITIES, QUEUE_CONFIG } from "@/lib/mediaConfig";
 import { findItLink } from "@/lib/findLinks";
@@ -35,7 +36,7 @@ import PosterPickerModal from "@/components/detail/PosterPickerModal";
 import RelatedAddDialog from "@/components/detail/RelatedAddDialog";
 import type { RelatedItemRef } from "@/components/detail/shared";
 import type { TmdbRichDetails } from "@/lib/providers/tmdb";
-import type { AniListRichDetails } from "@/lib/providers/anilist";
+import type { AniListRichDetails, AnimeSupplement } from "@/lib/providers/anilist";
 import type { OpenLibraryRichDetails } from "@/lib/providers/openLibrary";
 import type { MusicBrainzRichDetails } from "@/lib/providers/musicbrainz";
 import type { RawgRichDetails } from "@/lib/providers/rawg";
@@ -541,16 +542,43 @@ export default function ItemDetailPage() {
                 )}
               </div>
 
-              <div className="border-t border-base-border" />
+              {/* Rating & Favorite — only meaningful once something is
+                  actually finished, so both stay hidden until then and
+                  reappear automatically (no refresh needed) the moment
+                  status flips to Completed, since `item` updates from the
+                  same patch() response that changed the status. */}
+              {item.status === "COMPLETED" && (
+                <>
+                  <div className="border-t border-base-border" />
 
-              {/* Rating */}
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-ink-soft">Rating</span>
-                <div className="flex items-center gap-2">
-                  <RatingStars value={item.rating} onChange={(v) => patch({ rating: v }, true)} size="md" />
-                  {item.rating != null && <span className="text-xs text-ink-faint w-7 text-right">{item.rating.toFixed(1)}</span>}
-                </div>
-              </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-ink-soft">Rating</span>
+                    <div className="flex items-center gap-2">
+                      <RatingStars value={item.rating} onChange={(v) => patch({ rating: v }, true)} size="md" />
+                      {item.rating != null && <span className="text-xs text-ink-faint w-7 text-right">{item.rating.toFixed(1)}</span>}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-base-border" />
+
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-ink-soft">Favorite</span>
+                    <button
+                      onClick={() => patch({ isFavorite: !item.isFavorite }, true)}
+                      aria-pressed={item.isFavorite}
+                      title={item.isFavorite ? "Remove from favorites" : "Add to favorites"}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-colors duration-200 ${
+                        item.isFavorite
+                          ? "bg-danger-soft text-danger border-[rgba(229,72,77,0.4)]"
+                          : "border-base-border text-ink-faint hover:bg-base-raised"
+                      }`}
+                    >
+                      <Heart size={14} fill={item.isFavorite ? "currentColor" : "none"} />
+                      <span className="text-xs font-medium">{item.isFavorite ? "Favorited" : "Add to favorites"}</span>
+                    </button>
+                  </div>
+                </>
+              )}
 
               <div className="border-t border-base-border" />
 
@@ -759,8 +787,9 @@ function RichSections({
     case "TMDB":
       return (
         <TmdbSections
-          data={data as TmdbRichDetails}
+          data={data as TmdbRichDetails & { animeSupplement?: AnimeSupplement | null }}
           itemId={item.id}
+          itemType={item.type}
           onOpenRelated={onOpenRelated}
           episodeProgress={episodeProgress}
           onEpisodeProgressChange={onEpisodeProgressChange}

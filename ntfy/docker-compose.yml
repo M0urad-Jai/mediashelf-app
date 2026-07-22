@@ -1,0 +1,25 @@
+services:
+  ntfy:
+    image: binwiederhier/ntfy:latest
+    container_name: ntfy
+    restart: unless-stopped
+
+    command:
+      - serve
+
+    ports:
+      - "8080:80"
+
+    volumes:
+      - ./config:/etc/ntfy
+      - ./cache:/var/cache/ntfy
+      - ./data:/var/lib/ntfy
+
+    environment:
+      TZ: Africa/Tunis
+
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

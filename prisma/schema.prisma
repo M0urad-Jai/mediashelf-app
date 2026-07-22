@@ -147,6 +147,12 @@ model MediaItem {
   queuePriority QueuePriority @default(NORMAL)
   // half-star ratings: 0, 0.5, 1 ... 5
   rating  Float?
+  // User-specific favorite flag. Scoped implicitly by the fact that every
+  // MediaItem row already belongs to exactly one user (userId above) — so
+  // favoriting an item can never affect anyone else's library. Only
+  // meaningful (and only shown in the UI) once status is COMPLETED — see
+  // the detail page and ItemCard.
+  isFavorite Boolean @default(false)
 
   // progress tracking (pages read / episodes watched / tracks heard)
   progress   Int?
@@ -191,6 +197,7 @@ model MediaItem {
   @@index([userId, type])
   @@index([userId, status])
   @@index([userId, type, status])
+  @@index([userId, isFavorite])
 }
 
 // A date the user wants to track ahead of time: an upcoming release, a

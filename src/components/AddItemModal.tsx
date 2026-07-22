@@ -132,7 +132,7 @@ export default function AddItemModal({
 
 
   const showTmdbHint =
-    (type === "MOVIE" || type === "SHOW") && !searching && query.trim() && results.length === 0 && !searchError;
+    (type === "MOVIE" || type === "SHOW" || type === "ANIME") && !searching && query.trim() && results.length === 0 && !searchError;
 
   const Icon = TYPE_ICON[type];
 

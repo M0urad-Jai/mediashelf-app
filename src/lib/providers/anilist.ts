@@ -113,6 +113,82 @@ export async function searchManga(query: string): Promise<ExternalResult[]> {
 }
 
 // ---------------------------------------------------------------------
+// Anime supplement — TMDB is now the primary metadata source for anime
+// (seasons/episodes/images/tracking all come from TMDB, same as any
+// other TV show). AniList is kept only as a secondary enrichment source
+// for the handful of fields TMDB doesn't have: studios, tags, source
+// material, format (TV/movie/OVA/...), and AniList's own airing status.
+// This does a lightweight title search to find the matching AniList
+// entry, then pulls the full record for just those fields — best-effort,
+// never blocks the TMDB-primary flow if it fails or finds nothing.
+// ---------------------------------------------------------------------
+
+const ANIME_MATCH_QUERY = `
+query ($search: String) {
+  Page(perPage: 5) {
+    media(search: $search, type: ANIME) {
+      id
+      title { romaji english }
+      startDate { year }
+    }
+  }
+}`;
+
+export type AnimeSupplement = {
+  anilistId: number;
+  format: string | null;
+  source: string | null;
+  status: string | null;
+  season: string | null;
+  seasonYear: number | null;
+  studios: { id: number; name: string; siteUrl: string; isMain: boolean }[];
+  tags: AniListTag[];
+  siteUrl: string;
+};
+
+// `title`/`year` should be the TMDB title/first-air-year for the item
+// being enriched — used to pick the best AniList match out of the search
+// candidates (AniList search is fuzzy and can return several results for
+// a common title).
+export async function getAnimeSupplement(title: string, year: number | null): Promise<AnimeSupplement | null> {
+  try {
+    const searchRes = await fetch(ANILIST_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ query: ANIME_MATCH_QUERY, variables: { search: title } }),
+      next: { revalidate: 86400 },
+    });
+    if (!searchRes.ok) return null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const searchJson: any = await searchRes.json();
+    const candidates: { id: number; title: { romaji: string; english: string | null }; startDate: { year: number | null } }[] =
+      searchJson?.data?.Page?.media ?? [];
+    if (!candidates.length) return null;
+
+    const match = (year ? candidates.find((c) => c.startDate?.year === year) : null) ?? candidates[0];
+
+    const full = await getRichDetails(String(match.id));
+    if (!full) return null;
+
+    return {
+      anilistId: full.id,
+      format: full.format,
+      source: full.source,
+      status: full.status,
+      season: full.season,
+      seasonYear: full.seasonYear,
+      studios: full.studios,
+      tags: full.tags,
+      siteUrl: full.siteUrl,
+    };
+  } catch (err) {
+    // Best-effort enrichment — TMDB stays the primary source either way.
+    console.error(`AniList anime supplement lookup failed for "${title}":`, err);
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------
 // Rich details — AniList's GraphQL API lets us ask for essentially
 // everything about a title (studios, full staff, voice actors,
 // characters, relations, recommendations, airing schedule, rankings,
@@ -169,7 +245,7 @@ query ($id: Int) {
       }
     }
     recommendations(sort: RATING_DESC, perPage: 10) {
-      nodes { rating mediaRecommendation { id title { romaji english } coverImage { extraLarge large medium } siteUrl } }
+      nodes { rating mediaRecommendation { id type title { romaji english } coverImage { extraLarge large medium } siteUrl } }
     }
     rankings { rank type context year season allTime }
     stats { scoreDistribution { score amount } statusDistribution { status amount } }
@@ -184,7 +260,7 @@ query ($id: Int) {
 export type AniListPerson = { id: number; name: string; imageUrl: string | null; siteUrl: string | null; role: string | null };
 export type AniListCharacter = { id: number; name: string; imageUrl: string | null; siteUrl: string | null; role: string; voiceActors: AniListPerson[] };
 export type AniListRelation = { id: number; title: string; type: string; format: string | null; coverUrl: string | null; siteUrl: string | null; relationType: string };
-export type AniListRecommendation = { id: number; title: string; coverUrl: string | null; siteUrl: string | null; rating: number };
+export type AniListRecommendation = { id: number; type: string; title: string; coverUrl: string | null; siteUrl: string | null; rating: number };
 export type AniListTag = { name: string; description: string | null; rank: number; isSpoiler: boolean };
 export type AniListExternalLink = { site: string; url: string; icon: string | null };
 export type AniListStreamingEpisode = { title: string; thumbnailUrl: string | null; url: string; site: string };
@@ -330,6 +406,7 @@ export async function getRichDetails(anilistId: string): Promise<AniListRichDeta
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         .map((n: any) => ({
           id: n.mediaRecommendation.id,
+          type: n.mediaRecommendation.type,
           title: n.mediaRecommendation.title.english || n.mediaRecommendation.title.romaji,
           coverUrl:
             n.mediaRecommendation.coverImage?.extraLarge ?? n.mediaRecommendation.coverImage?.large ?? n.mediaRecommendation.coverImage?.medium ?? null,

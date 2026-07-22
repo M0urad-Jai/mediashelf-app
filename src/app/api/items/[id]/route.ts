@@ -64,6 +64,22 @@ export async function PATCH(
   if ("finishedAt" in body) data.finishedAt = body.finishedAt ? new Date(body.finishedAt) : null;
   if ("rewatchCount" in body) data.rewatchCount = body.rewatchCount != null ? Number(body.rewatchCount) : 0;
   if ("episodeProgress" in body) data.episodeProgress = body.episodeProgress ?? null;
+  if ("status" in body && body.status !== "COMPLETED" && existing.isFavorite && !("isFavorite" in body)) {
+    // Un-completing a favorited item (e.g. reverting to In progress) also
+    // clears its favorite flag, so it doesn't linger in the Favorites list
+    // for an item that's no longer marked as finished. Re-completing it
+    // later starts favorite-eligible-but-off, same as any other item.
+    data.isFavorite = false;
+  }
+  if ("isFavorite" in body) {
+    // Favoriting is only meaningful once the item is actually completed —
+    // enforced here too (not just hidden in the UI) so it can't be set via
+    // a direct API call while the item is still planned/in-progress/DNF.
+    // Use whichever status the item will have *after* this same PATCH, so
+    // a combined "mark watched + favorite" request in one call works.
+    const nextStatus = "status" in body ? body.status : existing.status;
+    data.isFavorite = Boolean(body.isFavorite) && nextStatus === "COMPLETED";
+  }
 
   const item = await prisma.mediaItem.update({ where: { id: params.id }, data });
   return NextResponse.json({ item: toPublicItem(item) });

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/requireUser";
 import { getRichDetails as getTmdbRichDetails, TmdbRichDetails } from "@/lib/providers/tmdb";
-import { getRichDetails as getAniListRichDetails, AniListRichDetails } from "@/lib/providers/anilist";
+import { getRichDetails as getAniListRichDetails, getAnimeSupplement, AniListRichDetails } from "@/lib/providers/anilist";
 import { getRichDetails as getOpenLibraryRichDetails } from "@/lib/providers/openLibrary";
 import { getRichDetails as getMusicBrainzRichDetails } from "@/lib/providers/musicbrainz";
 import { getRichDetails as getRawgRichDetails, RawgRichDetails } from "@/lib/providers/rawg";
@@ -14,9 +14,23 @@ const RICH_METADATA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function fetchForItem(type: string, externalSource: string, externalId: string): Promise<unknown> {
   switch (externalSource) {
-    case "TMDB":
-      return getTmdbRichDetails(type === "MOVIE" ? "movie" : "tv", externalId);
+    case "TMDB": {
+      // Anime is a TV show on TMDB — same endpoint/shape as SHOW, plus a
+      // best-effort AniList supplement for the fields TMDB doesn't carry
+      // (studios, tags, source material, format, AniList's airing status).
+      const kind = type === "MOVIE" ? "movie" : "tv";
+      const rich = await getTmdbRichDetails(kind, externalId);
+      if (!rich) return null;
+      if (type === "ANIME") {
+        const year = rich.releaseDate ? Number(rich.releaseDate.slice(0, 4)) : null;
+        const supplement = await getAnimeSupplement(rich.title, year).catch(() => null);
+        return supplement ? { ...rich, animeSupplement: supplement } : rich;
+      }
+      return rich;
+    }
     case "ANILIST":
+      // Legacy path — only reachable for items added before this change,
+      // whose externalSource is still ANILIST.
       return getAniListRichDetails(externalId);
     case "OPEN_LIBRARY":
       return getOpenLibraryRichDetails(externalId);

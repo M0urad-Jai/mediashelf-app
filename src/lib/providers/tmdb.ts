@@ -56,6 +56,11 @@ async function tmdbSearch(kind: "movie" | "tv", query: string): Promise<External
 
 export const searchMovies = (query: string) => tmdbSearch("movie", query);
 export const searchShows = (query: string) => tmdbSearch("tv", query);
+// Anime is treated as a TV show on TMDB (no separate content type there) —
+// same search endpoint, same result shape, so it flows through every
+// downstream piece (add flow, rich details, seasons/episodes) exactly like
+// a SHOW does.
+export const searchAnime = (query: string) => tmdbSearch("tv", query);
 
 export type MediaDetails = { runtimeMinutes: number | null; genres: string[] };
 

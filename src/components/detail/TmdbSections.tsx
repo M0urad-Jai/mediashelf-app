@@ -2,25 +2,45 @@
 
 import { useState } from "react";
 import { ChevronDown, Check, Circle, CheckCircle2 } from "lucide-react";
+import type { MediaType } from "@prisma/client";
 import {
   Section, Prose, PillRow, FactGrid, Fact, PersonRow, PosterRow, ImageStrip,
   ExternalLinksRow, TrailerRow, InfoPanel, formatMoney, formatRuntime, RelatedItemRef,
 } from "./shared";
 import type { TmdbRichDetails, TmdbEpisode } from "@/lib/providers/tmdb";
+import type { AnimeSupplement } from "@/lib/providers/anilist";
+
+const ANILIST_STATUS_LABELS: Record<string, string> = {
+  FINISHED: "Finished", RELEASING: "Releasing", NOT_YET_RELEASED: "Not yet released", CANCELLED: "Cancelled", HIATUS: "Hiatus",
+};
 
 export default function TmdbSections({
   data,
   itemId,
+  itemType,
   onOpenRelated,
   episodeProgress,
   onEpisodeProgressChange,
 }: {
-  data: TmdbRichDetails;
+  data: TmdbRichDetails & { animeSupplement?: AnimeSupplement | null };
   itemId: string;
+  // The actual MediaItem.type of the item being viewed ("MOVIE" | "SHOW" |
+  // "ANIME") — TMDB itself only distinguishes "movie"/"tv" (data.kind), so
+  // this is what lets recommendations/similar titles preserve ANIME rather
+  // than falling back to SHOW just because TMDB fetches anime via its tv
+  // endpoint. Recommendations are assumed to be the same media type as the
+  // title they came from (TMDB has no separate "anime" content type to
+  // tell us otherwise).
+  itemType: MediaType;
   onOpenRelated: (ref: RelatedItemRef) => void;
   episodeProgress: Record<string, number[]>;
   onEpisodeProgressChange: (next: Record<string, number[]>, totalEpisodes: number | null) => void;
 }) {
+  // Present only for anime items — TMDB is the primary source for
+  // everything else on this page (seasons/episodes/images/tracking), this
+  // is purely a secondary enrichment layer for fields TMDB doesn't carry.
+  const anime = data.animeSupplement ?? null;
+
   const certification = data.certification ? `${data.certification}${data.kind === "movie" ? "" : " (TV)"}` : null;
 
   const infoFacts: Fact[] = [
@@ -37,6 +57,14 @@ export default function TmdbSections({
     { label: "Episodes", value: data.numberOfEpisodes },
     { label: "Spoken languages", value: data.spokenLanguages.map((l) => l.name).join(", ") || null },
     { label: "Countries", value: data.productionCountries.map((c) => c.name).join(", ") || null },
+    // Anime-only facts, folded into the same Details panel as everything
+    // else (rather than a separate "Anime Details" card) — filled in from
+    // the secondary AniList lookup when present, no-ops otherwise since
+    // FactGrid drops any fact whose value is null.
+    { label: "Format", value: anime?.format?.replace(/_/g, " ") },
+    { label: "Source material", value: anime?.source?.replace(/_/g, " ") },
+    { label: "Airing status (AniList)", value: anime ? ANILIST_STATUS_LABELS[anime.status ?? ""] ?? anime.status : null },
+    { label: "Anime season", value: anime && anime.season && anime.seasonYear ? `${anime.season} ${anime.seasonYear}` : null },
   ];
 
   const crewFacts: Fact[] = [
@@ -46,6 +74,10 @@ export default function TmdbSections({
     { label: "Creator" + (data.createdBy.length > 1 ? "s" : ""), value: data.createdBy.map((c) => c.name).join(", ") || null },
   ];
 
+  const studioNames = anime
+    ? anime.studios.filter((s) => s.isMain).map((s) => s.name).join(", ") || anime.studios.map((s) => s.name).join(", ")
+    : "";
+
   const externalLinks = [
     data.externalIds.imdbUrl && { label: "IMDb", url: data.externalIds.imdbUrl },
     data.externalIds.wikidataUrl && { label: "Wikidata", url: data.externalIds.wikidataUrl },
@@ -53,6 +85,7 @@ export default function TmdbSections({
     data.externalIds.facebookUrl && { label: "Facebook", url: data.externalIds.facebookUrl },
     data.externalIds.instagramUrl && { label: "Instagram", url: data.externalIds.instagramUrl },
     data.externalIds.twitterUrl && { label: "Twitter/X", url: data.externalIds.twitterUrl },
+    anime && { label: "AniList", url: anime.siteUrl },
   ].filter((l): l is { label: string; url: string } => !!l);
 
   const watch = [...data.watchProviders.stream, ...data.watchProviders.rentBuy].filter(
@@ -63,7 +96,11 @@ export default function TmdbSections({
     return {
       externalSource: "TMDB",
       externalId: String(r.id),
-      type: data.kind === "movie" ? "MOVIE" : "SHOW",
+      // Preserve the current item's actual media type — a recommendation
+      // or similar title surfaced from an anime's page is itself treated
+      // as anime, not a generic show, even though TMDB fetches both via
+      // its "tv" endpoint (data.kind can only tell movie from tv).
+      type: itemType,
       title: r.title,
       creator: null,
       year: r.year,
@@ -79,6 +116,12 @@ export default function TmdbSections({
   // just to show "Overall — X/Y watched".
   const totalEpisodesKnown = data.seasons.reduce((sum, s) => sum + s.episodeCount, 0) || null;
   const totalWatched = Object.values(episodeProgress).reduce((sum, arr) => sum + arr.length, 0);
+
+  // The show/anime's last season (by number) that actually has episodes —
+  // used so only that season's last episode gets the "Final" badge.
+  const lastSeasonNumber = data.seasons.length
+    ? Math.max(...data.seasons.filter((s) => s.episodeCount > 0).map((s) => s.seasonNumber))
+    : null;
 
   function toggleEpisode(seasonNumber: number, episodeNumber: number) {
     const key = String(seasonNumber);
@@ -125,6 +168,9 @@ export default function TmdbSections({
               urls: data.productionCompanies.map((c) => c.logoUrl).filter((u): u is string => !!u),
               fallbackText: data.productionCompanies.some((c) => c.logoUrl) ? null : data.productionCompanies.map((c) => c.name).join(", ") || null,
             },
+            // Anime studios (AniList supplement) — folded into the same
+            // Details panel rather than a separate "Anime Details" card.
+            ...(studioNames ? [{ label: "Studios", urls: [] as string[], fallbackText: studioNames }] : []),
           ]}
         />
       </Section>
@@ -174,6 +220,7 @@ export default function TmdbSections({
                 key={s.seasonNumber}
                 itemId={itemId}
                 season={s}
+                isFinalSeason={s.seasonNumber === lastSeasonNumber}
                 watchedEpisodes={episodeProgress[String(s.seasonNumber)] ?? []}
                 onToggleEpisode={(epNum) => toggleEpisode(s.seasonNumber, epNum)}
                 onToggleSeason={() => toggleSeason(s.seasonNumber, s.episodeCount)}
@@ -192,6 +239,12 @@ export default function TmdbSections({
       {data.keywords.length > 0 && (
         <Section title="Keywords">
           <PillRow items={data.keywords.map((k) => k.name)} />
+        </Section>
+      )}
+
+      {anime && anime.tags.length > 0 && (
+        <Section title="Tags">
+          <PillRow items={anime.tags.filter((t) => !t.isSpoiler).map((t) => t.name)} />
         </Section>
       )}
 
@@ -233,12 +286,14 @@ export default function TmdbSections({
 function SeasonRow({
   itemId,
   season,
+  isFinalSeason,
   watchedEpisodes,
   onToggleEpisode,
   onToggleSeason,
 }: {
   itemId: string;
   season: TmdbRichDetails["seasons"][number];
+  isFinalSeason: boolean;
   watchedEpisodes: number[];
   onToggleEpisode: (episodeNumber: number) => void;
   onToggleSeason: () => void;
@@ -262,6 +317,11 @@ function SeasonRow({
       setLoading(false);
     }
   }
+
+  // Highest episode number in the loaded list — the last episode of the
+  // show's last season gets the "Final" badge once its episodes load.
+  const lastEpisodeNumber =
+    episodes && episodes.length ? Math.max(...episodes.map((e) => e.episodeNumber)) : null;
 
   return (
     <div className="surface-card rounded-card overflow-hidden">
@@ -292,7 +352,14 @@ function SeasonRow({
               <img src={season.posterUrl} alt="" className="w-9 rounded object-cover shrink-0" style={{ height: "3.25rem" }} />
             )}
             <div className="min-w-0">
-              <div className="text-sm font-medium text-ink truncate">{season.name}</div>
+              <div className="text-sm font-medium text-ink truncate flex items-center gap-1.5">
+                <span className="truncate">{season.name}</span>
+                {isFinalSeason && (
+                  <span className="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-semibold tracking-wide uppercase bg-danger/15 text-danger">
+                    Final Season
+                  </span>
+                )}
+              </div>
               <div className="text-[11px] text-ink-faint">
                 {watchedEpisodes.length}/{season.episodeCount} episodes watched
                 {season.airDate ? ` · ${season.airDate.slice(0, 4)}` : ""}
@@ -308,6 +375,7 @@ function SeasonRow({
           {loading && <p className="text-xs text-ink-faint">Loading episodes…</p>}
           {episodes?.map((ep) => {
             const watched = watchedSet.has(ep.episodeNumber);
+            const isFinalEpisode = isFinalSeason && lastEpisodeNumber != null && ep.episodeNumber === lastEpisodeNumber;
             return (
               <div key={ep.episodeNumber} className="flex gap-3">
                 <button
@@ -328,8 +396,13 @@ function SeasonRow({
                   {ep.stillUrl && <img src={ep.stillUrl} alt="" className="w-full h-full object-cover" />}
                 </div>
                 <div className="min-w-0">
-                  <div className={`text-xs font-medium ${watched ? "text-ink-faint line-through" : "text-ink"}`}>
-                    {ep.episodeNumber}. {ep.name}
+                  <div className={`text-xs font-medium flex items-center gap-1.5 ${watched ? "text-ink-faint line-through" : "text-ink"}`}>
+                    <span>{ep.episodeNumber}. {ep.name}</span>
+                    {isFinalEpisode && (
+                      <span className="shrink-0 no-underline px-1.5 py-0.5 rounded text-[9px] font-semibold tracking-wide uppercase bg-danger/15 text-danger">
+                        Final
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] text-ink-faint mb-1">
                     {[ep.airDate, formatRuntime(ep.runtimeMinutes), ep.voteAverage ? `★ ${ep.voteAverage.toFixed(1)}` : null].filter(Boolean).join(" · ")}

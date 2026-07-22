@@ -1,0 +1,16 @@
+base-url: "http://hostname.local:8080"
+
+listen-http: ":80"
+
+cache-file: "/var/cache/ntfy/cache.db"
+
+attachment-cache-dir: "/var/cache/ntfy/attachments"
+
+behind-proxy: false
+
+enable-login: true
+
+auth-file: "/var/lib/ntfy/user.db"
+auth-default-access: "deny-all"
+
+log-level: info

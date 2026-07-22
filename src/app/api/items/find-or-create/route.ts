@@ -5,7 +5,7 @@ import { requireUserId } from "@/lib/requireUser";
 import { toPublicItem } from "@/lib/serialize";
 import { upgradeCoverUrl } from "@/lib/upgradeCoverUrl";
 import { getRichDetails as getTmdbRichDetails } from "@/lib/providers/tmdb";
-import { getRichDetails as getAniListRichDetails } from "@/lib/providers/anilist";
+import { getRichDetails as getAniListRichDetails, getAnimeSupplement } from "@/lib/providers/anilist";
 import type { ExternalResult } from "@/lib/providers/types";
 
 export const dynamic = "force-dynamic";
@@ -73,8 +73,9 @@ export async function POST(req: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let richMetadata: any = null;
 
-  if ((type === "MOVIE" || type === "SHOW") && externalSource === "TMDB") {
+  if ((type === "MOVIE" || type === "SHOW" || type === "ANIME") && externalSource === "TMDB") {
     try {
+      // Anime is a TV show on TMDB — same rich-details endpoint as SHOW.
       const rich = await getTmdbRichDetails(type === "MOVIE" ? "movie" : "tv", externalId);
       if (rich) {
         if (rich.genres.length) {
@@ -84,12 +85,23 @@ export async function POST(req: NextRequest) {
         if (rich.runtimeMinutes != null) runtimeMinutes = rich.runtimeMinutes;
         if (rich.posterUrl) coverUrl = rich.posterUrl;
         richMetadata = rich;
+
+        if (type === "ANIME") {
+          // Best-effort secondary enrichment from AniList — studios, tags,
+          // source material, format, AniList's own airing status. Never
+          // blocks the add if it fails or finds no match.
+          const supplement = await getAnimeSupplement(
+            rich.title,
+            rich.releaseDate ? Number(rich.releaseDate.slice(0, 4)) : null
+          ).catch(() => null);
+          if (supplement) richMetadata = { ...rich, animeSupplement: supplement };
+        }
       }
     } catch {
       // Enrichment is a nice-to-have — fall through and add with what the
       // related-title payload already gave us rather than blocking the add.
     }
-  } else if ((type === "ANIME" || type === "MANGA") && externalSource === "ANILIST") {
+  } else if (type === "MANGA" && externalSource === "ANILIST") {
     try {
       const rich = await getAniListRichDetails(externalId);
       if (rich) {

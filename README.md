@@ -13,8 +13,10 @@ chat layer can be dropped on top without restructuring anything.
 - **Prisma** ORM + **PostgreSQL**
 - **Tailwind CSS** — dark/light design system, `lucide-react` icons
 - **Recharts** — statistics page charts
-- External metadata: **Open Library** (books), **TMDB** (movies/shows),
-  **MusicBrainz** + Cover Art Archive (albums), **AniList** (anime, manga)
+- External metadata: **Open Library** (books), **TMDB** (movies, shows,
+  and anime — anime is tracked as a TV show, see below),
+  **MusicBrainz** + Cover Art Archive (albums), **AniList** (manga, plus
+  secondary enrichment for anime)
 
 ## Getting started
 
@@ -38,12 +40,12 @@ Visit `http://localhost:3000` — you'll land on `/login`.
 
 ### Getting a TMDB API key (for movie/show search)
 
-Books, albums, anime, and manga search work with no key. Movies/shows need TMDB:
+Books, albums, and manga search work with no key. Movies, shows, and anime need TMDB:
 1. Create an account at https://www.themoviedb.org
 2. Settings → API → request a key ("Developer", any use case)
 3. Copy the **API Key (v3 auth)** into `TMDB_API_KEY` in `.env`
 
-Without it, movie/show search returns nothing — use the "Enter manually" tab instead.
+Without it, movie/show/anime search returns nothing — use the "Enter manually" tab instead.
 
 ## Personal data encryption
 
@@ -220,15 +222,24 @@ the normal background, behind two columns:
      confirmation.
 
    What's actually shown still depends on the source:
-   - **TMDB** (movies/shows): tagline, full overview, genres, the info
-     panel, director/writer/producer + full cast, collection, season-by-
-     season episode lists (episodes fetched lazily per season), trailers,
-     backdrop/poster galleries, keywords, recommendations, similar
-     titles, external links (IMDb, Wikidata, homepage, socials).
-   - **AniList** (anime/manga): synopsis, studios, full staff, characters
-     with voice actors, relations (sequels/prequels/adaptations,
-     clickable), recommendations (clickable), rankings, tags, streaming
-     episode links, trailer, external links.
+   - **TMDB** (movies, shows, and anime): tagline, full overview, genres,
+     the info panel, director/writer/producer + full cast, collection,
+     season-by-season episode lists (episodes fetched lazily per
+     season), trailers, backdrop/poster galleries, keywords,
+     recommendations, similar titles, external links (IMDb, Wikidata,
+     homepage, socials). Anime is fetched from TMDB's TV endpoint and
+     rendered with the exact same `TmdbSections`/`SeasonRow` components
+     as any other show — same season/episode hierarchy, same per-episode
+     and per-season watch toggles, same automatic Planned → Watching →
+     Watched status logic. On top of that, anime gets one extra "Anime
+     Details" section (format, source material, studios, AniList's own
+     airing status, tags) filled in from a secondary AniList lookup —
+     see "Anime metadata" below.
+   - **AniList** (manga; and any anime item added before this became
+     TMDB-primary): synopsis, studios, full staff, characters with voice
+     actors, relations (sequels/prequels/adaptations, clickable),
+     recommendations (clickable), rankings, tags, streaming episode
+     links, trailer, external links.
    - **Open Library** (books): description, authors (with bios), the info
      panel, subjects (plus people/places/time-period subject indexes),
      and a horizontal strip of every edition Open Library has on file
@@ -239,6 +250,21 @@ the normal background, behind two columns:
 
    Manually-entered items, or ones from a source without a rich-details
    integration, just show the stored overview — same as before.
+
+   **Anime metadata — TMDB primary, AniList secondary:** anime search,
+   add, seasons/episodes, images, and watch tracking all go through TMDB
+   exactly like a TV show (`src/lib/providers/tmdb.ts`'s `searchAnime` is
+   just its `tv` search). Separately, `getAnimeSupplement()` in
+   `src/lib/providers/anilist.ts` does a best-effort title lookup against
+   AniList to pull the handful of fields TMDB doesn't have — studios,
+   tags, source material, format, and AniList's own airing status — and
+   that supplement is merged onto the cached TMDB payload as
+   `animeSupplement`. This lookup never blocks the add or the page: if
+   AniList is down or has no match, the anime item still gets full
+   TMDB-sourced seasons/episodes/tracking, just without that one extra
+   section. Anime items added before this change (with
+   `externalSource: "ANILIST"`) are left as they were and keep rendering
+   through `AniListSections` — nothing is migrated automatically.
 
 **How it's fetched**: each provider (`src/lib/providers/*.ts`) has a
 `getRichDetails()` that pulls everything in as close to one request as
@@ -264,24 +290,31 @@ happens once the item exists and its detail page is opened.
 
 ### Episode & season tracking
 
-TMDB shows get real hierarchical tracking — each season lists its
-episodes (fetched lazily per season, same as before), with a checkbox
-per episode and a season-level toggle that fills or clears the whole
-season in one click (shown as a filled/empty/half-filled circle so
-partial progress is visible without expanding). An "Overall — X/Y
-episodes watched" line with a progress bar sits above the season list.
+TMDB shows **and anime** get real hierarchical tracking — each season
+lists its episodes (fetched lazily per season), with a checkbox per
+episode and a season-level toggle that fills or clears the whole season
+in one click (shown as a filled/empty/half-filled circle so partial
+progress is visible without expanding). An "Overall — X/Y episodes
+watched" line with a progress bar sits above the season list. The last
+episode of the last season is marked **Final** so you know when you've
+reached the end of the series.
 
-AniList anime gets the same tracking, just flat rather than hierarchical
-— AniList doesn't model "seasons" of its own (a show's second season is
-normally a separate AniList entry entirely), so it's a single numbered
+Anime items still on the legacy AniList path (added before anime moved
+to TMDB) get the same tracking, just flat rather than hierarchical —
+AniList doesn't model "seasons" of its own, so it's a single numbered
 grid of episode toggles plus a "mark all watched" button, using the same
-underlying storage as shows just under one implicit season.
+underlying storage as shows just under one implicit season. That grid
+also marks the final episode once AniList reports the series as
+finished.
 
 Everything's stored in `MediaItem.episodeProgress` (`{ "1": [1,2,3], "2":
 [1] }` — season number to watched-episode-numbers), and kept in sync with
 the existing generic `progress`/`totalUnits` fields so the dashboard's
 "Continue" progress bar and anywhere else that shows simple X/Y progress
-doesn't need its own special case for shows/anime.
+doesn't need its own special case for shows/anime. This logic keys off
+`externalSource` (`"TMDB"`), not media type, which is exactly why anime
+picked up the full hierarchical tracking for free once it started
+resolving through TMDB.
 
 ### High-resolution assets
 
@@ -348,3 +381,11 @@ Collapsed, it's icon-only; hovering an icon shows its label in a tooltip.
 - [ ] User-specific settings
 - [ ] Additional themes
 - [ ] Per-user API keys
+- [x] UI changes:
+      - [x] fix it when clicking on items in "Recommended" or "Similar titles" when in Anime it add the item to shows 
+      - [x] when it is set to watched the fav and star rating appears 
+      - [x] add fav list per user 
+      - [x] add icon to the ItemCard that indicate the item type next to the name , the icon is the same sa what is used in the side bar
+      - [x] in the ItemCard remove the time and add the Studios before the year 
+      - [x] remove Anime Details card not the Details card 
+- [ ] server side caching 
