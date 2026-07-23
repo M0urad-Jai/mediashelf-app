@@ -11,6 +11,18 @@ services:
     volumes:
       - mediashelf_pgdata:/var/lib/postgresql/data
 
+  # Caches external metadata API responses (TMDB, AniList, Open Library,
+  # MusicBrainz, RAWG) for 24h to cut down on repeat lookups. The app
+  # degrades to calling those APIs directly if this is unreachable.
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - mediashelf_redisdata:/data
+    command: redis-server --save 60 1 --loglevel warning
+
   # Self-hosted outbound SMTP relay (Postfix) — used for the email
   # verification workflow instead of a third-party provider like
   # SendGrid or Mailgun. See README → "Email" for full setup, including
@@ -42,3 +54,4 @@ services:
 
 volumes:
   mediashelf_pgdata:
+  mediashelf_redisdata:

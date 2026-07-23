@@ -1,4 +1,5 @@
 import { ExternalResult } from "./types";
+import { withCache, cacheKey } from "@/lib/cache";
 
 type MbReleaseGroup = {
   id: string;
@@ -13,7 +14,11 @@ type MbReleaseGroup = {
 // Replace the contact string if you fork this for real use.
 const USER_AGENT = "MediaShelf/0.1 (self-hosted media tracker; contact: none)";
 
-export async function searchAlbums(query: string): Promise<ExternalResult[]> {
+export function searchAlbums(query: string): Promise<ExternalResult[]> {
+  return withCache(cacheKey("musicbrainz", "search", query), () => searchAlbumsRaw(query));
+}
+
+async function searchAlbumsRaw(query: string): Promise<ExternalResult[]> {
   const url = `https://musicbrainz.org/ws/2/release-group/?query=${encodeURIComponent(
     `releasegroup:${query} AND primarytype:album`
   )}&fmt=json&limit=12`;
@@ -141,7 +146,11 @@ function mapMbRelations(relations: MbRelation[] | undefined): MusicBrainzExterna
     .map((r) => ({ type: r.type, url: r.url!.resource }));
 }
 
-export async function getRichDetails(releaseGroupId: string): Promise<MusicBrainzRichDetails | null> {
+export function getRichDetails(releaseGroupId: string): Promise<MusicBrainzRichDetails | null> {
+  return withCache(cacheKey("musicbrainz", "rich", releaseGroupId), () => getRichDetailsRaw(releaseGroupId));
+}
+
+async function getRichDetailsRaw(releaseGroupId: string): Promise<MusicBrainzRichDetails | null> {
   const headers = { "User-Agent": USER_AGENT, Accept: "application/json" };
 
   const rgRes = await fetch(

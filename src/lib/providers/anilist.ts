@@ -1,4 +1,5 @@
 import { ExternalResult } from "./types";
+import { withCache, cacheKey } from "@/lib/cache";
 
 // AniList's GraphQL API (https://anilist.co/graphql) — public, no API key,
 // and considerably more reliable than Jikan/MyAnimeList's REST wrapper in
@@ -104,12 +105,12 @@ async function searchAniList(query: string, gqlQuery: string, label: string): Pr
   }
 }
 
-export async function searchAnime(query: string): Promise<ExternalResult[]> {
-  return searchAniList(query, ANIME_QUERY, "anime");
+export function searchAnime(query: string): Promise<ExternalResult[]> {
+  return withCache(cacheKey("anilist", "search", "anime", query), () => searchAniList(query, ANIME_QUERY, "anime"));
 }
 
-export async function searchManga(query: string): Promise<ExternalResult[]> {
-  return searchAniList(query, MANGA_QUERY, "manga");
+export function searchManga(query: string): Promise<ExternalResult[]> {
+  return withCache(cacheKey("anilist", "search", "manga", query), () => searchAniList(query, MANGA_QUERY, "manga"));
 }
 
 // ---------------------------------------------------------------------
@@ -150,7 +151,11 @@ export type AnimeSupplement = {
 // being enriched — used to pick the best AniList match out of the search
 // candidates (AniList search is fuzzy and can return several results for
 // a common title).
-export async function getAnimeSupplement(title: string, year: number | null): Promise<AnimeSupplement | null> {
+export function getAnimeSupplement(title: string, year: number | null): Promise<AnimeSupplement | null> {
+  return withCache(cacheKey("anilist", "supplement", title, year ?? "any"), () => getAnimeSupplementRaw(title, year));
+}
+
+async function getAnimeSupplementRaw(title: string, year: number | null): Promise<AnimeSupplement | null> {
   try {
     const searchRes = await fetch(ANILIST_ENDPOINT, {
       method: "POST",
@@ -316,7 +321,11 @@ function formatAniListDate(d: { year: number | null; month: number | null; day: 
   return parts.map((n, i) => (i === 0 ? String(n) : String(n).padStart(2, "0"))).join("-");
 }
 
-export async function getRichDetails(anilistId: string): Promise<AniListRichDetails | null> {
+export function getRichDetails(anilistId: string): Promise<AniListRichDetails | null> {
+  return withCache(cacheKey("anilist", "rich", anilistId), () => getRichDetailsRaw(anilistId));
+}
+
+async function getRichDetailsRaw(anilistId: string): Promise<AniListRichDetails | null> {
   try {
     const res = await fetch(ANILIST_ENDPOINT, {
       method: "POST",

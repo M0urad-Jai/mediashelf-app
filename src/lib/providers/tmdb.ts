@@ -1,4 +1,5 @@
 import { ExternalResult } from "./types";
+import { withCache, cacheKey } from "@/lib/cache";
 
 type TmdbResult = {
   id: number;
@@ -23,7 +24,11 @@ const GENRE_MAP: Record<number, string> = {
   10767: "Talk", 10768: "War & Politics",
 };
 
-async function tmdbSearch(kind: "movie" | "tv", query: string): Promise<ExternalResult[]> {
+function tmdbSearch(kind: "movie" | "tv", query: string): Promise<ExternalResult[]> {
+  return withCache(cacheKey("tmdb", "search", kind, query), () => tmdbSearchRaw(kind, query));
+}
+
+async function tmdbSearchRaw(kind: "movie" | "tv", query: string): Promise<ExternalResult[]> {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return [];
 
@@ -67,7 +72,11 @@ export type MediaDetails = { runtimeMinutes: number | null; genres: string[] };
 // Search results only carry one genre id and no runtime — this is a
 // second lookup by TMDB id, called once when the user selects a search
 // result to add (not for every row in the results list).
-export async function getDetails(kind: "movie" | "tv", tmdbId: string): Promise<MediaDetails> {
+export function getDetails(kind: "movie" | "tv", tmdbId: string): Promise<MediaDetails> {
+  return withCache(cacheKey("tmdb", "details", kind, tmdbId), () => getDetailsRaw(kind, tmdbId));
+}
+
+async function getDetailsRaw(kind: "movie" | "tv", tmdbId: string): Promise<MediaDetails> {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return { runtimeMinutes: null, genres: [] };
 
@@ -86,7 +95,11 @@ export async function getDetails(kind: "movie" | "tv", tmdbId: string): Promise<
 
 // TMDB's main details/search responses don't include the IMDb id — this is
 // a separate lookup, used once on the detail page (not per search result).
-export async function getImdbUrl(kind: "movie" | "tv", tmdbId: string): Promise<string | null> {
+export function getImdbUrl(kind: "movie" | "tv", tmdbId: string): Promise<string | null> {
+  return withCache(cacheKey("tmdb", "imdb", kind, tmdbId), () => getImdbUrlRaw(kind, tmdbId));
+}
+
+async function getImdbUrlRaw(kind: "movie" | "tv", tmdbId: string): Promise<string | null> {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return null;
 
@@ -208,7 +221,11 @@ function mapWatchProviders(regionData: {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function getRichDetails(kind: "movie" | "tv", tmdbId: string, region = "US"): Promise<TmdbRichDetails | null> {
+export function getRichDetails(kind: "movie" | "tv", tmdbId: string, region = "US"): Promise<TmdbRichDetails | null> {
+  return withCache(cacheKey("tmdb", "rich", kind, tmdbId, region), () => getRichDetailsRaw(kind, tmdbId, region));
+}
+
+async function getRichDetailsRaw(kind: "movie" | "tv", tmdbId: string, region = "US"): Promise<TmdbRichDetails | null> {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return null;
 
@@ -369,7 +386,11 @@ export async function getRichDetails(kind: "movie" | "tv", tmdbId: string, regio
 // (rather than eagerly fetched for every season up front) since a long-
 // running show can have dozens of seasons; the UI fetches this only when
 // the user expands a given season.
-export async function getSeasonDetails(tvId: string, seasonNumber: number): Promise<TmdbEpisode[]> {
+export function getSeasonDetails(tvId: string, seasonNumber: number): Promise<TmdbEpisode[]> {
+  return withCache(cacheKey("tmdb", "season", tvId, seasonNumber), () => getSeasonDetailsRaw(tvId, seasonNumber));
+}
+
+async function getSeasonDetailsRaw(tvId: string, seasonNumber: number): Promise<TmdbEpisode[]> {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return [];
 
@@ -422,7 +443,11 @@ export type TmdbPersonDetails = {
   credits: TmdbPersonCredit[];
 };
 
-export async function getPersonDetails(personId: string): Promise<TmdbPersonDetails | null> {
+export function getPersonDetails(personId: string): Promise<TmdbPersonDetails | null> {
+  return withCache(cacheKey("tmdb", "person", personId), () => getPersonDetailsRaw(personId));
+}
+
+async function getPersonDetailsRaw(personId: string): Promise<TmdbPersonDetails | null> {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return null;
 
@@ -487,7 +512,11 @@ export type TmdbCollectionDetails = {
   parts: TmdbCollectionMember[];
 };
 
-export async function getCollectionDetails(collectionId: string): Promise<TmdbCollectionDetails | null> {
+export function getCollectionDetails(collectionId: string): Promise<TmdbCollectionDetails | null> {
+  return withCache(cacheKey("tmdb", "collection", collectionId), () => getCollectionDetailsRaw(collectionId));
+}
+
+async function getCollectionDetailsRaw(collectionId: string): Promise<TmdbCollectionDetails | null> {
   const apiKey = process.env.TMDB_API_KEY;
   if (!apiKey) return null;
 

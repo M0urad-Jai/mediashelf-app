@@ -1,8 +1,13 @@
 import type { ExternalResult } from "./types";
+import { withCache, cacheKey } from "@/lib/cache";
 
 const BASE = "https://api.rawg.io/api";
 
-export async function searchGames(query: string): Promise<ExternalResult[]> {
+export function searchGames(query: string): Promise<ExternalResult[]> {
+  return withCache(cacheKey("rawg", "search", query), () => searchGamesRaw(query));
+}
+
+async function searchGamesRaw(query: string): Promise<ExternalResult[]> {
   const key = process.env.RAWG_API_KEY;
   if (!key) return [];
   const res = await fetch(`${BASE}/games?key=${key}&search=${encodeURIComponent(query)}&page_size=10`, {
@@ -47,7 +52,11 @@ export type RawgRichDetails = {
   trailers: { name: string; thumbnailUrl: string | null; videoUrl: string | null }[];
 };
 
-export async function getRichDetails(id: string): Promise<RawgRichDetails | null> {
+export function getRichDetails(id: string): Promise<RawgRichDetails | null> {
+  return withCache(cacheKey("rawg", "rich", id), () => getRichDetailsRaw(id));
+}
+
+async function getRichDetailsRaw(id: string): Promise<RawgRichDetails | null> {
   const key = process.env.RAWG_API_KEY;
   if (!key) return null;
 

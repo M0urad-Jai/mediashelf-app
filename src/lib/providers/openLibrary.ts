@@ -1,4 +1,5 @@
 import { ExternalResult } from "./types";
+import { withCache, cacheKey } from "@/lib/cache";
 
 type OpenLibraryDoc = {
   key: string;
@@ -9,7 +10,11 @@ type OpenLibraryDoc = {
   subject?: string[];
 };
 
-export async function searchBooks(query: string): Promise<ExternalResult[]> {
+export function searchBooks(query: string): Promise<ExternalResult[]> {
+  return withCache(cacheKey("openlibrary", "search", query), () => searchBooksRaw(query));
+}
+
+async function searchBooksRaw(query: string): Promise<ExternalResult[]> {
   const url = `https://openlibrary.org/search.json?q=${encodeURIComponent(
     query
   )}&limit=12&fields=key,title,author_name,first_publish_year,cover_i,subject`;
@@ -118,7 +123,11 @@ function olText(v: string | { value: string } | undefined): string | null {
   return typeof v === "string" ? v : v.value;
 }
 
-export async function getRichDetails(workKey: string): Promise<OpenLibraryRichDetails | null> {
+export function getRichDetails(workKey: string): Promise<OpenLibraryRichDetails | null> {
+  return withCache(cacheKey("openlibrary", "rich", workKey), () => getRichDetailsRaw(workKey));
+}
+
+async function getRichDetailsRaw(workKey: string): Promise<OpenLibraryRichDetails | null> {
   const res = await fetch(`https://openlibrary.org${workKey}.json`, { next: { revalidate: 86400 } });
   if (!res.ok) return null;
   const work: OpenLibraryWork = await res.json();
