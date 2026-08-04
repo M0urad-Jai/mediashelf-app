@@ -1,0 +1,25 @@
+import crypto from "crypto";
+import { prisma } from "@/lib/prisma";
+
+/** Best-effort delivery — failures are logged, never thrown, so callers can fire-and-forget. */
+export async function fireWebhook(userId: string, event: string, payload: unknown): Promise<void> {
+  const hooks = await prisma.webhook.findMany({ where: { userId, active: true } });
+  const body = JSON.stringify({ event, payload, sentAt: new Date().toISOString() });
+
+  await Promise.all(
+    hooks
+      .filter((h) => h.events.split(",").includes(event))
+      .map(async (h) => {
+        const signature = crypto.createHmac("sha256", h.secret).update(body).digest("hex");
+        try {
+          await fetch(h.url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Webhook-Signature": signature },
+            body,
+          });
+        } catch (err) {
+          console.error(`[webhooks] delivery to ${h.url} failed:`, (err as Error).message);
+        }
+      })
+  );
+}

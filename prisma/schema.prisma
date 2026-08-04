@@ -84,6 +84,12 @@ model User {
   items        MediaItem[]
   collections  Collection[]
   calendarEvents CalendarEvent[]
+  apiTokens      ApiToken[]
+  oauthClients   OAuthClient[]
+  oauthAuthorizations OAuthAuthorization[]
+  oauthTokens    OAuthToken[]
+  watchHistory   WatchHistory[]
+  webhooks       Webhook[]
   // Push notifications for calendar events, delivered via a user-supplied
   // ntfy (https://ntfy.sh, or a self-hosted instance) server + topic — see
   // src/lib/ntfy.ts and src/lib/notifications/checkDueEvents.ts.
@@ -123,6 +129,7 @@ model MediaItem {
   user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   collectionItems CollectionItem[]
   calendarEvents  CalendarEvent[]
+  watchHistory    WatchHistory[]
 
   type   MediaType
   title  String
@@ -142,6 +149,13 @@ model MediaItem {
   externalSource String? // "OPEN_LIBRARY" | "TMDB" | "MUSICBRAINZ" | "ANILIST"
   externalId     String?
   externalUrl    String? // direct link to the source's page for this item
+  // All known external IDs for this item, keyed by provider — e.g.
+  // { "tmdb": "603", "imdb": "tt0133093", "tvdb": "...", "anilist": "...",
+  // "mal": "...", "trakt": "...", "jellyfin": "...", "plex": "...",
+  // "emby": "..." }. Matching against providers should prefer this over
+  // title lookups. Superset of externalSource/externalId above, which
+  // stay as-is for backward compatibility with the existing detail page.
+  externalIds    Json?
 
   status  ItemStatus @default(PLANNED)
   queuePriority QueuePriority @default(NORMAL)
@@ -237,6 +251,112 @@ model CalendarEvent {
   updatedAt DateTime @updatedAt
 
   @@index([userId, date])
+}
+
+// --- Trakt-compatible API (see src/app/api/v1) ---------------------------
+
+// Personal access token ("API key"). tokenHash is sha256(raw) — the raw
+// value is shown once at creation and never stored, same pattern as
+// EmailVerificationToken above.
+model ApiToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique
+  scopes     String // comma-separated, e.g. "sync,collection"
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// A registered OAuth2 client application (Trakt calls this an "app").
+model OAuthClient {
+  id               String   @id @default(cuid())
+  ownerUserId      String?
+  owner            User?    @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  name             String
+  clientId         String   @unique
+  clientSecretHash String
+  redirectUris     String // comma-separated
+  createdAt        DateTime @default(now())
+
+  authorizations OAuthAuthorization[]
+  tokens         OAuthToken[]
+
+  @@index([ownerUserId])
+}
+
+// Short-lived authorization code from the OAuth2 authorization_code flow.
+model OAuthAuthorization {
+  code        String      @id @default(cuid())
+  clientId    String
+  client      OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redirectUri String
+  scope       String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime    @default(now())
+
+  @@index([clientId])
+}
+
+// Issued OAuth2 access/refresh token pair.
+model OAuthToken {
+  id                String      @id @default(cuid())
+  clientId          String
+  client            OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessTokenHash   String      @unique
+  refreshTokenHash  String?     @unique
+  scope             String
+  accessExpiresAt   DateTime
+  refreshExpiresAt  DateTime?
+  revokedAt         DateTime?
+  createdAt         DateTime    @default(now())
+
+  @@index([userId])
+  @@index([clientId])
+}
+
+// One watch/scrobble event — Trakt's "history". Distinct from
+// MediaItem.finishedAt/rewatchCount, which only track the latest state;
+// this keeps every individual play so /sync/history can return them all.
+model WatchHistory {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaItemId String
+  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  action      String    @default("watch") // "watch" | "scrobble" | "checkin"
+  seasonNumber  Int?
+  episodeNumber Int?
+  watchedAt   DateTime  @default(now())
+  device      String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, watchedAt])
+  @@index([mediaItemId])
+}
+
+// Webhook subscription for library/watch events (see src/lib/webhooks.ts).
+model Webhook {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url       String
+  secret    String
+  events    String // comma-separated, e.g. "item.watched,rating.updated"
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // A verification link is single-use and short-lived. tokenHash is a

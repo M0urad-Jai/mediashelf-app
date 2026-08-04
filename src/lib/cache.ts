@@ -9,6 +9,10 @@ const DEFAULT_TTL_SECONDS = 60 * 60 * 24; // 24h
 
 let client: Redis | null | undefined; // undefined = not yet created, null = disabled
 
+export function getRedis(): Redis | null {
+  return getClient();
+}
+
 function getClient(): Redis | null {
   if (client !== undefined) return client;
 
@@ -16,14 +20,11 @@ function getClient(): Redis | null {
 
   client = new Redis(url, {
     maxRetriesPerRequest: 1,
-    enableOfflineQueue: false,
     retryStrategy: (times) => (times > 5 ? null : Math.min(times * 200, 2000)),
-    lazyConnect: true,
   });
   client.on("error", (err) => {
     console.error("[cache] Redis error:", err.message);
   });
-  client.connect().catch((err) => console.error("[cache] Redis connect failed:", err.message));
 
   return client;
 }

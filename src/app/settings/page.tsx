@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { User, ShieldCheck, Palette, Bell, Database, Accessibility as AccessibilityIcon, HelpCircle } from "lucide-react";
+import { User, ShieldCheck, Palette, Bell, Database, Accessibility as AccessibilityIcon, HelpCircle, Code2 } from "lucide-react";
 import ProfileTab from "@/components/settings/ProfileTab";
 import SecurityTab from "@/components/settings/SecurityTab";
 import AppearanceTab from "@/components/settings/AppearanceTab";
@@ -9,8 +9,9 @@ import NotificationsTab from "@/components/settings/NotificationsTab";
 import DataPrivacyTab from "@/components/settings/DataPrivacyTab";
 import AccessibilityTab from "@/components/settings/AccessibilityTab";
 import HelpTab from "@/components/settings/HelpTab";
+import ApiTab from "@/components/settings/ApiTab";
 
-type SettingsTab = "profile" | "security" | "appearance" | "notifications" | "data" | "accessibility" | "help";
+type SettingsTab = "profile" | "security" | "appearance" | "notifications" | "data" | "accessibility" | "help" | "api";
 
 const TABS: { id: SettingsTab; label: string; icon: typeof User }[] = [
   { id: "profile", label: "Profile", icon: User },
@@ -18,6 +19,7 @@ const TABS: { id: SettingsTab; label: string; icon: typeof User }[] = [
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "data", label: "Data & Privacy", icon: Database },
+  { id: "api", label: "API", icon: Code2 },
   { id: "accessibility", label: "Accessibility", icon: AccessibilityIcon },
   { id: "help", label: "Help & Support", icon: HelpCircle },
 ];
@@ -56,6 +58,7 @@ export default function SettingsPage() {
           {tab === "appearance" && <AppearanceTab />}
           {tab === "notifications" && <NotificationsTab />}
           {tab === "data" && <DataPrivacyTab />}
+          {tab === "api" && <ApiTab />}
           {tab === "accessibility" && <AccessibilityTab onGoToAppearance={() => setTab("appearance")} />}
           {tab === "help" && <HelpTab />}
         </div>
