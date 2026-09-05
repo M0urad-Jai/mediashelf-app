@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Star, Trash2 } from "lucide-react";
 import { MediaItem } from "@prisma/client";
 import RatingStars from "./RatingStars";
 import StatusStamp from "./StatusStamp";
@@ -118,16 +118,9 @@ export default function ItemCard({
           <Trash2 size={13} />
         </button>
 
-        {/* Rating Badge - Bottom Right */}
-        {item.rating && item.rating > 0 && (
-          <div className="absolute bottom-2 right-2 bg-black/60 backdrop-blur-sm rounded-md px-2 py-1 flex items-center gap-1">
-            <span className="text-yellow-400 text-xs">★</span>
-            <span className="text-yellow-400 text-sm font-semibold tracking-tight">
-              {item.rating.toFixed(1)}
-            </span>
-          </div>
-        )}
-        
+        {/* Rating moved into the title row below — keeps the cover uncluttered
+            and stops the rating chip from overlapping the progress bar. */}
+
         {/* Progress Bar */}
         {hasProgress && (
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
@@ -149,11 +142,18 @@ export default function ItemCard({
           <span className="line-clamp-2 min-w-0">{item.title}</span>
         </h3>
 
-        {/* Studio/label/publisher (whichever fits the type), then year */}
+        {/* Studio/label/publisher (whichever fits the type), year, rating */}
         <div className="flex items-center gap-1.5 flex-wrap text-xs text-ink-faint">
           {studio && <span className="truncate">{studio}</span>}
           {studio && item.year && <span>·</span>}
           {item.year && <span className="shrink-0">{item.year}</span>}
+          {item.rating != null && item.rating > 0 && (studio || item.year) && <span>·</span>}
+          {item.rating != null && item.rating > 0 && (
+            <span className="flex items-center gap-0.5 text-gold shrink-0">
+              <Star size={11} fill="currentColor" />
+              {item.rating.toFixed(1)}
+            </span>
+          )}
         </div>
       </div>
     </Link>

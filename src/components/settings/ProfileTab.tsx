@@ -160,7 +160,7 @@ export default function ProfileTab() {
             </Field>
 
             {profile?.createdAt && (
-              <div className="text-[11px] text-ink-faint">
+              <div className="text-xs text-ink-faint">
                 Member since {new Date(profile.createdAt).toLocaleDateString(undefined, { year: "numeric", month: "long" })}
               </div>
             )}

@@ -166,7 +166,7 @@ export default function CollectionDetailPage() {
                     <div className="min-w-0 flex-1">
                       <div className="text-sm truncate">{item.title}</div>
                     </div>
-                    {already && <span className="text-[11px] text-ink-faint">Added</span>}
+                    {already && <span className="text-xs text-ink-faint">Added</span>}
                   </button>
                 );
               })}

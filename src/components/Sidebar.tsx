@@ -96,7 +96,7 @@ export default function Sidebar() {
         <NavItem href="/" active={pathname === "/"} icon={LayoutDashboard} label="Dashboard" collapsed={collapsed} />
         <NavItem href="/calendar" active={pathname === "/calendar"} icon={CalendarDays} label="Calendar" collapsed={collapsed} />
         {!collapsed && (
-          <div className="font-mono text-[10px] tracking-widest text-ink-faint mt-3 mb-1 px-3">LIBRARY</div>
+          <div className="font-mono text-[11px] tracking-widest text-ink-faint mt-3 mb-1 px-3">LIBRARY</div>
         )}
         {collapsed && <Divider />}
         <NavItem href="/library" active={pathname === "/library"} icon={Library} label="All Media" collapsed={collapsed} />
@@ -116,7 +116,7 @@ export default function Sidebar() {
           );
         })}
         {!collapsed && (
-          <div className="font-mono text-[10px] tracking-widest text-ink-faint mt-3 mb-1 px-3">MORE</div>
+          <div className="font-mono text-[11px] tracking-widest text-ink-faint mt-3 mb-1 px-3">MORE</div>
         )}
         {collapsed && <Divider />}
         <NavItem href="/search" active={pathname === "/search"} icon={Search} label="Search" collapsed={collapsed} />
@@ -148,7 +148,7 @@ export default function Sidebar() {
                 onClick={handleProfileToggle}
               >
                 <div className="text-sm truncate">{session?.user?.name || session?.user?.email}</div>
-                <div className="text-[11px] text-ink-faint">Click for profile &amp; settings</div>
+                <div className="text-xs text-ink-faint">Click for profile &amp; settings</div>
               </div>
             </>
           )}

@@ -4,6 +4,16 @@ import { requireUserId } from "@/lib/requireUser";
 
 export const dynamic = "force-dynamic";
 
+/** Parse the JSON-encoded redirectUris array. Falls back to empty for old rows. */
+function parseRedirects(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((u): u is string => typeof u === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 // GET /api/v1/oauth/authorize?client_id=...&redirect_uri=...&scope=...
 // Returns the client's public info for a consent screen to render.
 export async function GET(req: NextRequest) {
@@ -15,7 +25,7 @@ export async function GET(req: NextRequest) {
   const redirectUri = searchParams.get("redirect_uri");
   const client = clientId ? await prisma.oAuthClient.findUnique({ where: { clientId } }) : null;
 
-  if (!client || !redirectUri || !client.redirectUris.split(",").includes(redirectUri)) {
+  if (!client || !redirectUri || !parseRedirects(client.redirectUris).includes(redirectUri)) {
     return NextResponse.json({ error: "invalid_client_or_redirect_uri" }, { status: 400 });
   }
 
@@ -38,7 +48,7 @@ export async function POST(req: NextRequest) {
   const scope = typeof body.scope === "string" ? body.scope : "*";
 
   const client = await prisma.oAuthClient.findUnique({ where: { clientId } });
-  if (!client || !client.redirectUris.split(",").includes(redirectUri)) {
+  if (!client || !parseRedirects(client.redirectUris).includes(redirectUri)) {
     return NextResponse.json({ error: "invalid_client_or_redirect_uri" }, { status: 400 });
   }
 

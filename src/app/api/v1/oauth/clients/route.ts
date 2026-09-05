@@ -15,7 +15,18 @@ export async function GET() {
     select: { id: true, name: true, clientId: true, redirectUris: true, createdAt: true },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json({ clients });
+  return NextResponse.json({
+    clients: clients.map((c) => {
+      let uris: string[] = [];
+      try {
+        const parsed = JSON.parse(c.redirectUris);
+        uris = Array.isArray(parsed) ? parsed.filter((u): u is string => typeof u === "string") : [];
+      } catch {
+        uris = [];
+      }
+      return { id: c.id, name: c.name, clientId: c.clientId, redirectUris: uris, createdAt: c.createdAt };
+    }),
+  });
 }
 
 // POST /api/v1/oauth/clients { name, redirectUris: string[] }
@@ -25,17 +36,35 @@ export async function POST(req: NextRequest) {
   if (auth instanceof NextResponse) return auth;
 
   const body = await req.json().catch(() => ({}));
-  const name = typeof body.name === "string" ? body.name.trim() : "";
-  const redirectUris: string[] = Array.isArray(body.redirectUris) ? body.redirectUris : [];
+  const name = typeof body.name === "string" ? body.name.trim().slice(0, 100) : "";
+  const rawUris: unknown[] = Array.isArray(body.redirectUris) ? body.redirectUris : [];
+  // Validate each URI is a parseable absolute http/https URL with no comma in
+  // it. A comma in a stored URI was the open-redirect vector — the previous
+  // comma-joined storage let one registered URI smuggle extra un-registered
+  // ones into the .split(",").includes() lookup.
+  const redirectUris = rawUris
+    .filter((u): u is string => typeof u === "string" && u.length > 0 && !u.includes(","))
+    .map((u) => {
+      try {
+        const parsed = new URL(u);
+        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter((u): u is string => u !== null);
+
   if (!name || redirectUris.length === 0) {
-    return NextResponse.json({ error: "name and redirectUris are required" }, { status: 400 });
+    return NextResponse.json({ error: "name and at least one valid http(s) redirectUri are required" }, { status: 400 });
   }
 
   const clientId = crypto.randomBytes(12).toString("hex");
   const { raw: clientSecret, hash } = generateToken("sec");
 
+  // Store as JSON array (not comma-joined) to make the .split(",") redirect
+  // bypass structurally impossible.
   const client = await prisma.oAuthClient.create({
-    data: { ownerUserId: auth, name, clientId, clientSecretHash: hash, redirectUris: redirectUris.join(",") },
+    data: { ownerUserId: auth, name, clientId, clientSecretHash: hash, redirectUris: JSON.stringify(redirectUris) },
   });
 
   return NextResponse.json(

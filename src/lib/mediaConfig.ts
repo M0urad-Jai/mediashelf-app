@@ -105,6 +105,21 @@ export const STATUS_CONFIG: Record<
 
 export const STATUSES = Object.keys(STATUS_CONFIG) as ItemStatus[];
 
+// Tailwind classes for the *active* state of a status — when a status pill
+// or button has been selected. Kept here (instead of in the detail page)
+// so every UI that lights up a status uses the same colour per status, and
+// the page code doesn't reach into raw hex. Note the In Progress state
+// intentionally uses the user's accent (not a hard-coded indigo) so it
+// follows the accent colour preference; the other three stay semantic
+// (grey for resting, success/danger for terminal states) so "done" still
+// reads as done even if the user has picked a weird accent.
+export const STATUS_ACTIVE_BG: Record<ItemStatus, string> = {
+  PLANNED: "bg-base-raised text-ink",
+  IN_PROGRESS: "bg-accent text-white",
+  COMPLETED: "bg-success text-white",
+  DNF: "bg-danger text-white",
+};
+
 export const QUEUE_CONFIG: Record<QueuePriority, { label: string }> = {
   SOMEDAY: { label: "Someday" },
   NORMAL: { label: "Normal" },

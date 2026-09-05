@@ -23,7 +23,7 @@ import {
   ImagePlus,
   Heart,
 } from "lucide-react";
-import { MEDIA_CONFIG, slugToMediaType, QUEUE_PRIORITIES, QUEUE_CONFIG } from "@/lib/mediaConfig";
+import { MEDIA_CONFIG, slugToMediaType, QUEUE_PRIORITIES, QUEUE_CONFIG, STATUS_ACTIVE_BG } from "@/lib/mediaConfig";
 import { findItLink } from "@/lib/findLinks";
 import RatingStars from "@/components/RatingStars";
 import { useToast } from "@/components/ToastProvider";
@@ -66,11 +66,11 @@ const REWATCH_LABEL: Record<"watch" | "read" | "listen" | "play", { action: stri
   play: { action: "Log a replay", pastPlural: "Played" },
 };
 
-const STATUS_ORDER: { value: ItemStatus; icon: typeof Bookmark; color: string }[] = [
-  { value: "PLANNED", icon: Bookmark, color: "#7B7F8E" },
-  { value: "IN_PROGRESS", icon: PlayCircle, color: "#6D7CFF" },
-  { value: "COMPLETED", icon: CheckCircle2, color: "#42D17A" },
-  { value: "DNF", icon: XCircle, color: "#FF5D73" },
+const STATUS_ORDER: { value: ItemStatus; icon: typeof Bookmark }[] = [
+  { value: "PLANNED", icon: Bookmark },
+  { value: "IN_PROGRESS", icon: PlayCircle },
+  { value: "COMPLETED", icon: CheckCircle2 },
+  { value: "DNF", icon: XCircle },
 ];
 
 type SiblingItem = { id: string; title: string };
@@ -164,14 +164,44 @@ export default function ItemDetailPage() {
   }, [load, loadRichDetails]);
 
   // Sibling list (same type, default recency order) for the prev/next nav
-  // at the top of the page — reuses the same listing endpoint the library
-  // grid itself calls.
+  // at the top of the page. Cached in sessionStorage so revisiting any
+  // item in the same type doesn't re-fetch the whole library every time.
+  // Bumped on PATCH/DELETE so the order reflects local edits.
   useEffect(() => {
     if (!type) return;
+    const key = `mediashelf:siblings:${type}`;
+    try {
+      const cached = sessionStorage.getItem(key);
+      if (cached) {
+        const parsed = JSON.parse(cached) as { ts: number; items: SiblingItem[] };
+        // 5-minute TTL — long enough for typical navigation, short enough
+        // that the list won't get out of sync with reality.
+        if (Date.now() - parsed.ts < 5 * 60 * 1000) {
+          setSiblings(parsed.items);
+          return;
+        }
+      }
+    } catch {
+      // sessionStorage may be unavailable (private mode, etc.) — fall through.
+    }
     fetch(`/api/items?type=${type}&sort=-updatedAt`)
       .then((r) => r.json())
-      .then((d) => setSiblings((d.items ?? []).map((i: MediaItem) => ({ id: i.id, title: i.title }))))
+      .then((d) => {
+        const list = (d.items ?? []).map((i: MediaItem) => ({ id: i.id, title: i.title }));
+        setSiblings(list);
+        try { sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), items: list })); } catch {}
+      })
       .catch(() => setSiblings(null));
+  }, [type]);
+
+  // Any successful PATCH/DELETE may shift the sibling order (status
+  // change moves the item to the top of "recently updated"), so the
+  // safest behaviour is to drop the cache and let the next mount refill
+  // it. A targeted update would be more correct, but the cache exists
+  // purely to avoid the redundant re-fetch, not to be authoritative.
+  const invalidateSiblings = useCallback(() => {
+    if (!type) return;
+    try { sessionStorage.removeItem(`mediashelf:siblings:${type}`); } catch {}
   }, [type]);
 
   async function patch(fields: Record<string, unknown>, quiet = false) {
@@ -184,6 +214,7 @@ export default function ItemDetailPage() {
     const data = await res.json();
     if (res.ok) {
       setItem(data.item);
+      invalidateSiblings();
       if (!quiet) toast.push("Updated", "success");
     } else {
       toast.push("Couldn't save that change", "error");
@@ -382,6 +413,7 @@ export default function ItemDetailPage() {
     if (!item) return;
     if (!confirm(`Remove "${item.title}" from your shelf?`)) return;
     await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+    invalidateSiblings();
     toast.push(`Removed "${item.title}"`, "success");
     router.push(`/library/${MEDIA_CONFIG[item.type].slug}`);
   }
@@ -516,19 +548,19 @@ export default function ItemDetailPage() {
                   )}
                 </div>
                 <div className="flex border border-base-border rounded-xl overflow-hidden">
-                  {STATUS_ORDER.map(({ value, icon: Icon, color }, i) => {
+                  {STATUS_ORDER.map(({ value, icon: Icon }, i) => {
                     const selected = item.status === value;
                     return (
                       <button
                         key={value}
                         onClick={() => handleStatusChange(value)}
+                        aria-pressed={selected}
                         className={`flex-1 flex flex-col items-center gap-1.5 py-3 transition-colors duration-200 ${
                           i > 0 ? "border-l border-base-border" : ""
-                        } ${selected ? "" : "hover:bg-base-raised"}`}
-                        style={{ backgroundColor: selected ? color : "transparent" }}
+                        } ${selected ? STATUS_ACTIVE_BG[value] : "hover:bg-base-raised"}`}
                       >
                         <Icon size={19} className={selected ? "text-white" : "text-ink-faint"} />
-                        <span className={`text-[10.5px] leading-tight font-medium ${selected ? "text-white" : "text-ink-faint"}`}>
+                        <span className={`text-xs leading-tight font-medium ${selected ? "text-white" : "text-ink-faint"}`}>
                           {STATUS_LABELS[verbGroup][value]}
                         </span>
                       </button>
@@ -536,7 +568,7 @@ export default function ItemDetailPage() {
                   })}
                 </div>
                 {item.rewatchCount > 0 && (
-                  <p className="text-[11px] text-ink-faint text-center mt-3">
+                  <p className="text-xs text-ink-faint text-center mt-3">
                     {REWATCH_LABEL[verbGroup].pastPlural} {item.rewatchCount + 1}×
                   </p>
                 )}
@@ -590,7 +622,7 @@ export default function ItemDetailPage() {
                     <button
                       key={q}
                       onClick={() => patch({ queuePriority: q }, true)}
-                      className={`px-2.5 py-1 text-[11px] transition-colors duration-200 ${
+                      className={`px-2.5 py-1 text-xs transition-colors duration-200 ${
                         item.queuePriority === q ? "bg-accent text-white" : "text-ink-faint hover:bg-base-raised"
                       }`}
                     >
@@ -619,7 +651,7 @@ export default function ItemDetailPage() {
                   onBlur={() => { setNotesFocused(false); saveNotes(); }}
                   placeholder="Click to add notes…"
                 />
-                <p className="text-[10px] text-ink-faint mt-1">{notesSaved ? "Saved" : "Saves when you click away"}</p>
+                <p className="text-xs text-ink-faint mt-1">{notesSaved ? "Saved" : "Saves when you click away"}</p>
               </div>
             </section>
 
@@ -640,34 +672,45 @@ export default function ItemDetailPage() {
               </section>
             )}
 
-            <button
-              onClick={askLibrarian}
-              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-bright transition-colors duration-200"
-            >
-              <MessageCircle size={15} />
-              Ask Librarian
-            </button>
-
-            <div className="flex gap-2">
-              <button onClick={handleRefresh} disabled={refreshing} className="btn-secondary flex-1 flex items-center justify-center gap-1.5 text-xs">
-                <RefreshCw size={13} className={refreshing ? "animate-spin" : ""} />
-                Refresh
+            {/* Quiet secondary row. Ask Librarian / Refresh / More details
+                are equally-weighted utility actions, so they share a 3-up
+                grid; Delete stays on its own line, separated by a divider,
+                so the destructive action reads as different in kind, not
+                just in colour. */}
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                onClick={askLibrarian}
+                className="flex flex-col items-center gap-1 py-2 rounded-lg text-ink-faint hover:bg-base-raised hover:text-ink-soft transition-colors duration-200"
+                title="Ask the AI librarian (coming soon)"
+              >
+                <MessageCircle size={14} />
+                <span className="text-xs">Librarian</span>
               </button>
               <button
-                onClick={handleDelete}
-                className="flex-1 flex items-center justify-center gap-1.5 text-xs font-medium py-2 rounded-lg border border-danger/30 bg-danger/10 text-danger hover:bg-danger hover:text-white hover:border-danger active:scale-[0.98] transition-all duration-200"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                className="flex flex-col items-center gap-1 py-2 rounded-lg text-ink-faint hover:bg-base-raised hover:text-ink-soft disabled:opacity-60 transition-colors duration-200"
               >
-                <Trash2 size={13} />
-                Delete
+                <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+                <span className="text-xs">Refresh</span>
+              </button>
+              <button
+                onClick={() => setDetailsExpanded((v) => !v)}
+                className="flex flex-col items-center gap-1 py-2 rounded-lg text-ink-faint hover:bg-base-raised hover:text-ink-soft transition-colors duration-200"
+              >
+                <ChevronDown size={14} className={`transition-transform duration-200 ${detailsExpanded ? "rotate-180" : ""}`} />
+                <span className="text-xs">Details</span>
               </button>
             </div>
 
+            <div className="border-t border-base-border" />
+
             <button
-              onClick={() => setDetailsExpanded((v) => !v)}
-              className="flex items-center gap-1.5 text-[11px] text-ink-faint hover:text-ink-soft mt-1"
+              onClick={handleDelete}
+              className="w-full flex items-center justify-center gap-1.5 text-xs text-ink-faint hover:text-danger transition-colors duration-200 py-1"
             >
-              <ChevronDown size={12} className={`transition-transform duration-200 ${detailsExpanded ? "rotate-180" : ""}`} />
-              More details
+              <Trash2 size={12} />
+              Delete from library
             </button>
 
             {detailsExpanded && (
@@ -676,7 +719,7 @@ export default function ItemDetailPage() {
                   <NumberField label={`Progress (${cfg.unitLabel})`} value={item.progress} onCommit={(v) => patch({ progress: v }, true)} />
                   <NumberField label={`Total ${cfg.unitLabel}`} value={item.totalUnits} onCommit={(v) => patch({ totalUnits: v }, true)} />
                 </div>
-                <div className="text-[11px] text-ink-faint flex flex-col gap-1">
+                <div className="text-xs text-ink-faint flex flex-col gap-1">
                   <span>Source: {item.externalSource || "Manually entered"}</span>
                   <span>Added {new Date(item.createdAt).toLocaleDateString()}</span>
                   <span>Updated {new Date(item.updatedAt).toLocaleDateString()}</span>
@@ -731,7 +774,7 @@ export default function ItemDetailPage() {
                 )}
                 {!richLoading && item.overview && (
                   <div className="mb-6">
-                    <h2 className="text-[11px] font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
+                    <h2 className="text-xs font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
                     <p className="text-ink-soft text-sm leading-relaxed">{item.overview}</p>
                   </div>
                 )}
@@ -813,7 +856,7 @@ function RichSections({
     default:
       return item.overview ? (
         <div className="mb-6">
-          <h2 className="text-[11px] font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
+          <h2 className="text-xs font-medium tracking-wide text-ink-faint mb-2">OVERVIEW</h2>
           <p className="text-ink-soft text-sm leading-relaxed">{item.overview}</p>
         </div>
       ) : null;

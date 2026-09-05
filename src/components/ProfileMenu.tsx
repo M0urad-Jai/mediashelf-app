@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
-import { User, Settings, LogOut } from "lucide-react";
+import { User, Settings, LogOut, BarChart3 } from "lucide-react";
 import { useEscapeKey } from "@/lib/useEscapeKey";
 import { useUserProfile } from "@/components/UserProfileProvider";
 
@@ -125,6 +125,7 @@ export default function ProfileMenu({
             </div>
             <MenuLink href="/profile" icon={User} label="Profile" onClick={handleClose} />
             <MenuLink href="/settings" icon={Settings} label="Settings" onClick={handleClose} />
+            <MenuLink href="/statistics" icon={BarChart3} label="Statistics" onClick={handleClose} />
             <button
               onClick={() => signOut({ callbackUrl: "/login" })}
               className="w-full text-left flex items-center gap-2.5 px-3 py-2 text-sm text-ink-faint hover:text-danger hover:bg-danger/10 transition-colors duration-200"

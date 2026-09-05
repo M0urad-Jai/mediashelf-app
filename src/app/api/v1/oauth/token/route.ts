@@ -1,11 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateToken, hashToken } from "@/lib/apiToken";
+import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
 
 const ACCESS_TTL_MS = 60 * 60 * 1000; // 1h
 const REFRESH_TTL_MS = 90 * 24 * 60 * 60 * 1000; // 90d
+
+/** Constant-time hex string comparison. Both must be the same length to avoid
+ *  the early-return that would itself leak the length. */
+function safeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
+  } catch {
+    return false;
+  }
+}
 
 function issue(clientId: string, userId: string, scope: string, refresh: boolean) {
   const access = generateToken("mat");
@@ -38,7 +50,7 @@ export async function POST(req: NextRequest) {
   const clientSecret = form.client_secret as string | undefined;
 
   const client = clientId ? await prisma.oAuthClient.findUnique({ where: { clientId } }) : null;
-  if (!client || !clientSecret || hashToken(clientSecret) !== client.clientSecretHash) {
+  if (!client || !clientSecret || !safeEqualHex(hashToken(clientSecret), client.clientSecretHash)) {
     return NextResponse.json({ error: "invalid_client" }, { status: 401 });
   }
 
@@ -68,8 +80,13 @@ export async function POST(req: NextRequest) {
 
   if (grantType === "client_credentials") {
     // Only valid for a client's own owner account — no third-party user data access.
+    // Scope is fixed to a read-only set; the client cannot request arbitrary
+    // scopes via the token endpoint. (Allowing form.scope ?? "*" was a scope-
+    // upgrade bug — a client could mint a token with permissions beyond what
+    // its registration was for. The schema doesn't store per-client scopes,
+    // so we hardcode the safe default for client_credentials.)
     if (!client.ownerUserId) return NextResponse.json({ error: "unauthorized_client" }, { status: 400 });
-    return NextResponse.json(await issue(client.id, client.ownerUserId, form.scope ?? "*", false));
+    return NextResponse.json(await issue(client.id, client.ownerUserId, "read", false));
   }
 
   return NextResponse.json({ error: "unsupported_grant_type" }, { status: 400 });

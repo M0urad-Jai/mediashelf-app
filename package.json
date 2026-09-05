@@ -1,6 +1,6 @@
 {
   "name": "mediashelf",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "private": true,
   "description": "A self-hosted, all-media library tracker (books, movies, albums, shows, anime, manga). Foundation layer only — no AI features yet, built to have them added on top.",
   "scripts": {

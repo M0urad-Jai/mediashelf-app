@@ -5,7 +5,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
     <label className="flex flex-col gap-1.5">
       <span className="text-xs text-ink-soft">{label}</span>
       {children}
-      {hint && <span className="text-[11px] text-ink-faint">{hint}</span>}
+      {hint && <span className="text-xs text-ink-faint">{hint}</span>}
     </label>
   );
 }
@@ -27,7 +27,7 @@ export function Toggle({
     <div className="flex items-center justify-between gap-4 py-2.5">
       <div className="min-w-0">
         <div className="text-sm">{label}</div>
-        {description && <div className="text-[11px] text-ink-faint mt-0.5">{description}</div>}
+        {description && <div className="text-xs text-ink-faint mt-0.5">{description}</div>}
       </div>
       <button
         type="button"

@@ -71,51 +71,61 @@ export default function DashboardPage() {
 
   return (
     <div className="px-6 md:px-8 py-8 max-w-6xl mx-auto">
-      <header className="mb-8">
-        <h1 className="font-display text-3xl font-semibold">
-          {greeting}{firstName ? `, ${firstName}` : ""}.
-        </h1>
-        {stats && (
-          <p className="text-ink-soft text-sm mt-2">
-            {inProgressLine.length > 0
-              ? `You're currently ${inProgressLine.join(", ")}.`
-              : "Nothing in progress right now — pick something up from your library."}
-          </p>
+      <header className="mb-8 flex items-start justify-between gap-6">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl font-semibold">
+            {greeting}{firstName ? `, ${firstName}` : ""}.
+          </h1>
+          {stats && (
+            <p className="text-ink-soft text-sm mt-2">
+              {inProgressLine.length > 0
+                ? `You're currently ${inProgressLine.join(", ")}.`
+                : "Nothing in progress right now — pick something up from your library."}
+            </p>
+          )}
+        </div>
+        {stats && stats.total > 0 && (
+          <div className="shrink-0 flex items-center gap-2 mt-1.5 px-3 py-2 rounded-lg surface-card">
+            <Star size={14} className="text-gold" />
+            <span className="font-display text-lg font-semibold leading-none">
+              {stats.averageRating ?? "—"}
+            </span>
+            <span className="text-xs text-ink-faint">avg</span>
+          </div>
         )}
       </header>
 
-      {/* Quick stats */}
-      <section className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-10">
-        {stats &&
-          MEDIA_TYPES.map((type) => {
-            const Icon = MEDIA_ICONS[type];
-            const cfg = MEDIA_CONFIG[type];
-            return (
-              <Link
-                key={type}
-                href={`/library/${cfg.slug}`}
-                className="surface-card rounded-card p-4 flex flex-col gap-3 hover:border-accent-dim transition-colors duration-200"
-              >
-                <Icon size={16} className="text-accent-bright" />
-                <div>
-                  <div className="font-display text-2xl font-semibold leading-none">
-                    {stats.byType[type]}
+      {/* Quick stats — only the media types the user actually has items in,
+          so the row never shows "0 Books · 0 Movies · 0 Albums" filler. */}
+      {stats && (() => {
+        const nonEmpty = MEDIA_TYPES.filter((t) => stats.byType[t] > 0);
+        if (nonEmpty.length === 0) return null;
+        return (
+          <section
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3 mb-10"
+          >
+            {nonEmpty.map((type) => {
+              const Icon = MEDIA_ICONS[type];
+              const cfg = MEDIA_CONFIG[type];
+              return (
+                <Link
+                  key={type}
+                  href={`/library/${cfg.slug}`}
+                  className="surface-card rounded-card p-4 flex flex-col gap-3 hover:border-accent-dim transition-colors duration-200"
+                >
+                  <Icon size={16} className="text-accent-bright" />
+                  <div>
+                    <div className="font-display text-2xl font-semibold leading-none">
+                      {stats.byType[type]}
+                    </div>
+                    <div className="text-xs text-ink-faint mt-1">{cfg.label}</div>
                   </div>
-                  <div className="text-xs text-ink-faint mt-1">{cfg.label}</div>
-                </div>
-              </Link>
-            );
-          })}
-        <div className="surface-card rounded-card p-4 flex flex-col gap-3">
-          <Star size={16} className="text-gold" />
-          <div>
-            <div className="font-display text-2xl font-semibold leading-none">
-              {stats?.averageRating ?? "—"}
-            </div>
-            <div className="text-xs text-ink-faint mt-1">Avg rating</div>
-          </div>
-        </div>
-      </section>
+                </Link>
+              );
+            })}
+          </section>
+        );
+      })()}
 
       {/* Continue sections */}
       {stats && stats.continueItems.length > 0 && (
@@ -146,14 +156,14 @@ export default function DashboardPage() {
                   <div className="min-w-0 flex-1 flex flex-col justify-center gap-1.5">
                     <div className="flex items-center justify-between">
                       <div className="text-sm font-medium truncate">{item.title}</div>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full ${STATUS_COLORS[item.status]}`}>
+                      <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_COLORS[item.status]}`}>
                         {STATUS_LABELS[item.status]}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <div className="text-[11px] text-ink-faint">{cfg.label}</div>
+                      <div className="text-xs text-ink-faint">{cfg.label}</div>
                       {pct != null && (
-                        <span className="text-[11px] text-ink-faint shrink-0">
+                        <span className="text-xs text-ink-faint shrink-0">
                           {item.progress}/{item.totalUnits} {cfg.unitLabel}
                         </span>
                       )}
@@ -164,7 +174,7 @@ export default function DashboardPage() {
                       </div>
                     )}
                     {pct == null && (
-                      <span className="text-[11px] text-accent-bright">Resume</span>
+                      <span className="text-xs text-accent-bright">Resume</span>
                     )}
                   </div>
                 </Link>
@@ -207,20 +217,17 @@ export default function DashboardPage() {
                     <div className="text-sm truncate">{item.title}</div>
                   </div>
 
-                  <div className="flex flex-col items-end gap-0.5 shrink-0 min-w-[140px]">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full ${STATUS_COLORS[item.status]} min-w-[65px] text-center`}>
-                        {STATUS_LABELS[item.status]}
-                      </span>
-                      <span className="text-[11px] text-ink-faint">{cfg.label}</span>
-                    </div>
-                    <span className="text-[11px] text-ink-faint">
-                      {formatDate(new Date(item.updatedAt))}
+                  <div className="flex flex-col items-end gap-1 shrink-0 w-32">
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_COLORS[item.status]} text-center w-full`}>
+                      {STATUS_LABELS[item.status]}
+                    </span>
+                    <span className="text-xs text-ink-faint">
+                      {cfg.label} · {formatDate(new Date(item.updatedAt))}
                     </span>
                     {item.rating != null && (
-                      <div className="flex items-center gap-1.5">
-                        <Star size={14} className="text-gold" />
-                        <span className="text-sm font-medium text-ink">
+                      <div className="flex items-center gap-1">
+                        <Star size={12} className="text-gold" />
+                        <span className="text-xs font-medium text-ink">
                           {item.rating}
                         </span>
                       </div>

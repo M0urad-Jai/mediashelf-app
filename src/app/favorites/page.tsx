@@ -35,7 +35,7 @@ export default function FavoritesPage() {
   return (
     <div className="px-6 md:px-8 py-8 max-w-6xl mx-auto">
       <header className="mb-6">
-        <div className="font-mono text-[10px] tracking-widest text-ink-faint">LIBRARY</div>
+        <div className="font-mono text-[11px] tracking-widest text-ink-faint">LIBRARY</div>
         <h1 className="font-display text-3xl font-semibold mt-1 flex items-center gap-2.5">
           <Heart size={26} className="text-danger" fill="currentColor" />
           Favorites

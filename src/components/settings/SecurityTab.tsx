@@ -234,7 +234,7 @@ function TwoFactorCard() {
             className="rounded-lg border border-base-border bg-white p-2 w-[180px] h-[180px] shrink-0"
           />
           <div className="flex-1 min-w-0">
-            <p className="text-ink-faint text-[11px] mb-1">Can't scan it? Enter this code manually:</p>
+            <p className="text-ink-faint text-xs mb-1">Can't scan it? Enter this code manually:</p>
             <code className="block text-xs bg-base-raised border border-base-border rounded-lg px-3 py-2 mb-4 break-all">
               {setup.secret}
             </code>

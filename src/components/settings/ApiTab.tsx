@@ -120,7 +120,7 @@ export default function ApiTab() {
           </div>
         )}
         {freshToken && (
-          <p className="text-[11px] text-ink-faint mb-5 -mt-3">
+          <p className="text-xs text-ink-faint mb-5 -mt-3">
             This is shown once — copy it now. You won&apos;t be able to see it again.
           </p>
         )}
@@ -135,7 +135,7 @@ export default function ApiTab() {
               <li key={t.id} className="flex items-center justify-between gap-4 py-3">
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate">{t.name}</div>
-                  <div className="text-[11px] text-ink-faint">
+                  <div className="text-xs text-ink-faint">
                     Created {new Date(t.createdAt).toLocaleDateString()}
                     {t.lastUsedAt && ` · Last used ${new Date(t.lastUsedAt).toLocaleDateString()}`}
                     {t.expiresAt && ` · Expires ${new Date(t.expiresAt).toLocaleDateString()}`}

@@ -23,8 +23,12 @@ export async function POST(req: NextRequest) {
 
   const entries = parseSyncBody(await req.json().catch(() => ({})));
   const resolved = await resolveMediaItems(auth.userId, entries);
+  // Enforce the same invariant as PATCH /api/items/[id]: isFavorite is only
+  // true while status is COMPLETED. This is the server-side rule, not a UI
+  // convenience — Trakt-shaped clients (incl. the Jellyfin plugin) must not
+  // be able to mark a non-completed item as a favorite.
   await prisma.mediaItem.updateMany({
-    where: { id: { in: resolved.map((r) => r.item.id) } },
+    where: { id: { in: resolved.map((r) => r.item.id) }, status: "COMPLETED" },
     data: { isFavorite: true },
   });
 

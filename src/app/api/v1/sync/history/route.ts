@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/apiAuth";
-import { parseSyncBody, resolveMediaItems } from "@/lib/sync";
-import { toTraktEnvelope } from "@/lib/trakt";
+import { parseSyncBody, findMediaItems } from "@/lib/sync";
+import { toTraktEnvelope, RESOURCE_TO_TYPE } from "@/lib/trakt";
 import { parsePagination, paginated } from "@/lib/pagination";
 import { fireWebhook } from "@/lib/webhooks";
+import { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -46,17 +47,49 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/v1/sync/history { movies: [{ ids, watched_at? }], ... }
-// Records a watch event and marks the item COMPLETED.
+// Records a watch event. For episode-level watches (season+episode) we do NOT
+// mark the parent item COMPLETED — the detail page derives overall status from
+// episodeProgress + totalEpisodes, and the dashboard's "Continue" bar is the
+// only "X of Y watched" view. For movie-style watches (no season/episode), the
+// first event flips status to COMPLETED; subsequent events on an already-
+// COMPLETED item count as rewatches. Items that don't exist yet are NOT
+// auto-created here — that's the collection endpoint's job. (The Jellyfin
+// plugin imports the collection before pushing history; this route shouldn't
+// silently spawn ghost PLANNED items.)
 export async function POST(req: NextRequest) {
   const auth = await requireApiUser(req);
   if (auth instanceof NextResponse) return auth;
 
   const entries = parseSyncBody(await req.json().catch(() => ({})));
-  const resolved = await resolveMediaItems(auth.userId, entries);
+  const resolved = await findMediaItems(auth.userId, entries);
 
   await Promise.all(
-    resolved.map(({ item, entry }) =>
-      prisma.$transaction([
+    resolved.map(({ item, entry }) => {
+      const isEpisodeWatch =
+        typeof entry.seasonNumber === "number" && typeof entry.episodeNumber === "number";
+      const watchedAt = entry.watchedAt ? new Date(entry.watchedAt) : new Date();
+
+      // For episode-level watches: append to episodeProgress; do NOT touch
+      // status/finishedAt (the detail page derives those from this map). For
+      // movie-style watches: first watch flips to COMPLETED; subsequent
+      // watches on an already-COMPLETED item count as rewatches.
+      const updateData: Prisma.MediaItemUpdateInput = isEpisodeWatch
+        ? {}
+        : item.status === "COMPLETED"
+        ? { rewatchCount: { increment: 1 }, finishedAt: watchedAt }
+        : { status: "COMPLETED", finishedAt: watchedAt };
+
+      if (isEpisodeWatch) {
+        const map = (item.episodeProgress as Record<string, number[]> | null) ?? {};
+        const season = String(entry.seasonNumber);
+        const list = map[season] ?? [];
+        if (!list.includes(entry.episodeNumber!)) {
+          map[season] = [...list, entry.episodeNumber!].sort((a, b) => a - b);
+          updateData.episodeProgress = map as Prisma.InputJsonValue;
+        }
+      }
+
+      return prisma.$transaction([
         prisma.watchHistory.create({
           data: {
             userId: auth.userId,
@@ -64,23 +97,17 @@ export async function POST(req: NextRequest) {
             action: "watch",
             seasonNumber: entry.seasonNumber,
             episodeNumber: entry.episodeNumber,
-            watchedAt: entry.watchedAt ? new Date(entry.watchedAt) : new Date(),
+            watchedAt,
           },
         }),
-        prisma.mediaItem.update({
-          where: { id: item.id },
-          data: {
-            status: "COMPLETED",
-            finishedAt: entry.watchedAt ? new Date(entry.watchedAt) : new Date(),
-            rewatchCount: item.status === "COMPLETED" ? { increment: 1 } : undefined,
-          },
-        }),
-      ])
-    )
+        prisma.mediaItem.update({ where: { id: item.id }, data: updateData }),
+      ]);
+    })
   );
   await Promise.all(resolved.map(({ item }) => fireWebhook(auth.userId, "item.watched", { id: item.id })));
 
   const added: Record<string, number> = {};
   for (const { entry } of resolved) added[entry.type] = (added[entry.type] ?? 0) + 1;
-  return NextResponse.json({ added, not_found: { movies: [], shows: [] } });
+  const notFoundTypes = Object.fromEntries(Object.keys(RESOURCE_TO_TYPE).map((k) => [k, []]));
+  return NextResponse.json({ added, not_found: notFoundTypes });
 }

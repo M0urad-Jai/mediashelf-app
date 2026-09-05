@@ -56,7 +56,7 @@ export default function StatisticsPage() {
   return (
     <div className="px-6 md:px-8 py-8 max-w-6xl mx-auto">
       <header className="mb-8">
-        <div className="font-mono text-[10px] tracking-widest text-ink-faint">INSIGHTS</div>
+        <div className="font-mono text-[11px] tracking-widest text-ink-faint">INSIGHTS</div>
         <h1 className="font-display text-3xl font-semibold mt-1">Statistics</h1>
       </header>
 

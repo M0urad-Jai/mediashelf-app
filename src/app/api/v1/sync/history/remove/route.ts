@@ -16,14 +16,21 @@ export async function POST(req: NextRequest) {
   const entries = parseSyncBody(body);
   const found = await findMediaItems(auth.userId, entries);
 
+  // Prisma rejects an empty OR/AND/NOT array (a `deleteMany` that fell through
+  // to "match all" because both branches were empty would be catastrophic).
+  // Build the OR only if at least one branch has rows; if neither does, there
+  // is nothing to delete — return zero rather than issuing a userId-only
+  // deleteMany that wipes the user's entire history.
+  const orClauses = [
+    ...(historyIds.length ? [{ id: { in: historyIds } }] : []),
+    ...(found.length ? [{ mediaItemId: { in: found.map((f) => f.item.id) } }] : []),
+  ];
+  if (orClauses.length === 0) {
+    return NextResponse.json({ deleted: { history: 0 }, not_found: { ids: [] } });
+  }
+
   const result = await prisma.watchHistory.deleteMany({
-    where: {
-      userId: auth.userId,
-      OR: [
-        ...(historyIds.length ? [{ id: { in: historyIds } }] : []),
-        ...(found.length ? [{ mediaItemId: { in: found.map((f) => f.item.id) } }] : []),
-      ],
-    },
+    where: { userId: auth.userId, OR: orClauses },
   });
 
   return NextResponse.json({ deleted: { history: result.count }, not_found: { ids: [] } });

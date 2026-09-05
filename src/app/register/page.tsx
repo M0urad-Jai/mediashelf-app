@@ -89,7 +89,7 @@ export default function RegisterPage() {
                     <div className={`h-full flex-1 rounded-full transition-colors duration-200 ${strength.score >= 3 ? strength.color : "bg-base-raised"}`} />
                     <div className={`h-full flex-1 rounded-full transition-colors duration-200 ${strength.score >= 5 ? strength.color : "bg-base-raised"}`} />
                   </div>
-                  <span className="text-[11px] text-ink-faint">{strength.label} — at least 8 characters, with a letter and a number</span>
+                  <span className="text-xs text-ink-faint">{strength.label} — at least 8 characters, with a letter and a number</span>
                 </div>
               )}
             </Field>

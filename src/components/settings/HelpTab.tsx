@@ -35,7 +35,7 @@ export default function HelpTab() {
           requests go through your fork&apos;s issue tracker rather than a
           support inbox built into the app.
         </p>
-        <p className="text-ink-faint text-[11px] flex items-start gap-2">
+        <p className="text-ink-faint text-xs flex items-start gap-2">
           <Lightbulb size={13} className="mt-0.5 shrink-0" />
           Tip: link this section to your fork&apos;s GitHub issues URL once you have one.
         </p>

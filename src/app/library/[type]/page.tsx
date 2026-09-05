@@ -43,7 +43,7 @@ export default function LibraryTypePage() {
     <div className="px-6 md:px-8 py-8 max-w-6xl mx-auto">
       <header className="flex items-start justify-between gap-4 mb-6 flex-wrap">
         <div>
-          <div className="font-mono text-[10px] tracking-widest text-ink-faint">LIBRARY</div>
+          <div className="font-mono text-[11px] tracking-widest text-ink-faint">LIBRARY</div>
           <h1 className="font-display text-3xl font-semibold mt-1">{cfg.label}</h1>
         </div>
         <button
