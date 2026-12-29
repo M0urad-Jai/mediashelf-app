@@ -48,13 +48,13 @@ docker compose up -d
 
 This starts Postgres, Redis, and a self-hosted SMTP relay on
 `localhost:2525`. The app degrades gracefully if Redis is unreachable
-(drops caching and rate-limiting), so Redis is optional for a personal
-deployment.
+(drops caching and uses a process-local rate-limit fallback), so Redis is
+optional for a personal deployment.
 
 ### 4. Apply the schema and start the app
 
 ```bash
-npm install --production
+npm install
 npx prisma generate
 npx prisma db push
 npm run build
@@ -80,18 +80,28 @@ manually" tab in the add-item modal instead.
 ### 6. (Optional) Email that actually reaches users
 
 The default `SMTP_*` values point at the bundled mailserver
-(`localhost:2525`, no auth) so registration confirmation and password
-reset emails go through during local development. To actually deliver
+(`localhost:2525`, no auth) so registration confirmation emails go through
+during local development. Password-reset email workflows are not implemented
+in this release; do not rely on this SMTP configuration for account recovery. To actually deliver
 mail to Gmail / Outlook / etc., point `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USER`, and `SMTP_PASS` at a real relay (Mailgun, SES, your own
 Postfix, etc.) and set `NEXTAUTH_URL` to the URL the browser uses.
+
+## Security notes for self-hosting
+
+- Set a unique, strong `POSTGRES_PASSWORD` in `.env`; the example value is a placeholder.
+- PostgreSQL and Redis ports are bound to `127.0.0.1` by the Compose file. Do not expose them publicly.
+- Set `TRUST_PROXY_HEADERS=true` only when a trusted reverse proxy overwrites `X-Forwarded-For` and `X-Real-IP`.
+- User-configured webhook and ntfy URLs are restricted to public HTTP(S) destinations. For a private self-hosted ntfy endpoint, add its exact hostname to `OUTBOUND_HOST_ALLOWLIST` and understand that this grants that host access to outbound requests.
+- Run `npx prisma db push` after upgrading the schema.
 
 ## Quick start (development)
 
 ```bash
 npm install
-docker compose up -d
 cp .env.example .env
+# replace the placeholder secrets before starting services
+docker compose up -d
 # fill in the three secrets (see above) + optionally TMDB_API_KEY
 npm run db:push
 npm run db:seed    # optional — creates you@example.com / password123

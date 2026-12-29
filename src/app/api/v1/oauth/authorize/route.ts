@@ -5,6 +5,13 @@ import { requireUserId } from "@/lib/requireUser";
 export const dynamic = "force-dynamic";
 
 /** Parse the JSON-encoded redirectUris array. Falls back to empty for old rows. */
+const ALLOWED_SCOPES = new Set(["read", "write"]);
+function parseScopes(raw: unknown): string[] | null {
+  if (typeof raw !== "string") return ["read"];
+  const scopes = [...new Set(raw.split(/[ ,]+/).filter(Boolean))];
+  return scopes.length > 0 && scopes.every((scope) => ALLOWED_SCOPES.has(scope)) ? scopes : null;
+}
+
 function parseRedirects(raw: string): string[] {
   try {
     const parsed = JSON.parse(raw);
@@ -23,15 +30,21 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const clientId = searchParams.get("client_id");
   const redirectUri = searchParams.get("redirect_uri");
+  const state = searchParams.get("state") ?? "";
+  if (state.length > 512) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
   const client = clientId ? await prisma.oAuthClient.findUnique({ where: { clientId } }) : null;
 
   if (!client || !redirectUri || !parseRedirects(client.redirectUris).includes(redirectUri)) {
     return NextResponse.json({ error: "invalid_client_or_redirect_uri" }, { status: 400 });
   }
 
+  const scopes = parseScopes(searchParams.get("scope"));
+  if (!scopes) return NextResponse.json({ error: "invalid_scope" }, { status: 400 });
   return NextResponse.json({
     client: { name: client.name, clientId: client.clientId },
-    scope: searchParams.get("scope") ?? "*",
+    redirectUri,
+    scopes,
+    state,
   });
 }
 
@@ -45,7 +58,11 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const clientId = typeof body.client_id === "string" ? body.client_id : "";
   const redirectUri = typeof body.redirect_uri === "string" ? body.redirect_uri : "";
-  const scope = typeof body.scope === "string" ? body.scope : "*";
+  const state = typeof body.state === "string" ? body.state : "";
+  if (state.length > 512) return NextResponse.json({ error: "invalid_request" }, { status: 400 });
+  const scopes = parseScopes(body.scope);
+  if (!scopes) return NextResponse.json({ error: "invalid_scope" }, { status: 400 });
+  const scope = scopes.join(",");
 
   const client = await prisma.oAuthClient.findUnique({ where: { clientId } });
   if (!client || !parseRedirects(client.redirectUris).includes(redirectUri)) {
@@ -56,5 +73,5 @@ export async function POST(req: NextRequest) {
     data: { clientId: client.id, userId: auth, redirectUri, scope, expiresAt: new Date(Date.now() + 10 * 60 * 1000) },
   });
 
-  return NextResponse.json({ code: auth_.code, redirect_uri: redirectUri });
+  return NextResponse.json({ code: auth_.code, redirect_uri: redirectUri, state });
 }

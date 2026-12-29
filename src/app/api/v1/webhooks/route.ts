@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireApiUser } from "@/lib/apiAuth";
 import crypto from "crypto";
+import { validatePublicHttpUrl } from "@/lib/security/outboundUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,9 @@ export async function POST(req: NextRequest) {
   const events: string[] = Array.isArray(body.events) ? body.events.filter((e: string) => VALID_EVENTS.has(e)) : [];
 
   if (!url || !/^https?:\/\//.test(url)) return NextResponse.json({ error: "valid url is required" }, { status: 400 });
+  try { await validatePublicHttpUrl(url); } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Webhook destination is not allowed." }, { status: 400 });
+  }
   if (events.length === 0) {
     return NextResponse.json({ error: `events must include at least one of: ${[...VALID_EVENTS].join(", ")}` }, { status: 400 });
   }

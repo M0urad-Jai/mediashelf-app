@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/requireUser";
 import { encryptNullable, decryptNullable } from "@/lib/crypto";
+import { validatePublicHttpUrl } from "@/lib/security/outboundUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,15 @@ export async function PATCH(req: NextRequest) {
   const data: Record<string, unknown> = {};
 
   if ("notifyEnabled" in body) data.notifyEnabled = !!body.notifyEnabled;
-  if ("ntfyServerUrl" in body) data.ntfyServerUrl = body.ntfyServerUrl ? String(body.ntfyServerUrl).trim() : null;
+  if ("ntfyServerUrl" in body) {
+    const serverUrl = body.ntfyServerUrl ? String(body.ntfyServerUrl).trim() : null;
+    if (serverUrl) {
+      try { await validatePublicHttpUrl(serverUrl); } catch (error) {
+        return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid ntfy server URL." }, { status: 400 });
+      }
+    }
+    data.ntfyServerUrl = serverUrl;
+  }
   if ("ntfyTopic" in body) data.ntfyTopic = body.ntfyTopic ? String(body.ntfyTopic).trim() : null;
   if ("ntfyAuthToken" in body) data.ntfyAuthToken = encryptNullable(body.ntfyAuthToken ? String(body.ntfyAuthToken) : null);
 

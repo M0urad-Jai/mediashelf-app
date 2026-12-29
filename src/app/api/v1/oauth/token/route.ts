@@ -63,7 +63,11 @@ export async function POST(req: NextRequest) {
     if (authz.redirectUri !== form.redirect_uri) {
       return NextResponse.json({ error: "invalid_grant" }, { status: 400 });
     }
-    await prisma.oAuthAuthorization.update({ where: { code }, data: { usedAt: new Date() } });
+    const consumed = await prisma.oAuthAuthorization.updateMany({
+      where: { code: authz.code, clientId: client.id, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date() },
+    });
+    if (consumed.count !== 1) return NextResponse.json({ error: "invalid_grant" }, { status: 400 });
     return NextResponse.json(await issue(client.id, authz.userId, authz.scope, true));
   }
 
@@ -71,10 +75,14 @@ export async function POST(req: NextRequest) {
     const refreshToken = form.refresh_token as string | undefined;
     const hash = refreshToken ? hashToken(refreshToken) : "";
     const existing = await prisma.oAuthToken.findUnique({ where: { refreshTokenHash: hash } });
-    if (!existing || existing.revokedAt || !existing.refreshExpiresAt || existing.refreshExpiresAt < new Date()) {
+    if (!existing || existing.clientId !== client.id || existing.revokedAt || !existing.refreshExpiresAt || existing.refreshExpiresAt < new Date()) {
       return NextResponse.json({ error: "invalid_grant" }, { status: 400 });
     }
-    await prisma.oAuthToken.update({ where: { id: existing.id }, data: { revokedAt: new Date() } });
+    const rotated = await prisma.oAuthToken.updateMany({
+      where: { id: existing.id, clientId: client.id, revokedAt: null, refreshTokenHash: hash, refreshExpiresAt: { gt: new Date() } },
+      data: { revokedAt: new Date() },
+    });
+    if (rotated.count !== 1) return NextResponse.json({ error: "invalid_grant" }, { status: 400 });
     return NextResponse.json(await issue(client.id, existing.userId, existing.scope, true));
   }
 

@@ -7,6 +7,8 @@
  * No SDK needed — it's a plain fetch. See https://docs.ntfy.sh/publish/.
  */
 
+import { safeOutboundFetch } from "@/lib/security/outboundUrl";
+
 export type NtfyConfig = {
   serverUrl: string | null;
   topic: string | null;
@@ -54,14 +56,15 @@ export async function sendNtfyNotification({
   if (config.authToken) headers.Authorization = `Bearer ${config.authToken}`;
 
   try {
-    const res = await fetch(`${base}/${encodeURIComponent(topic)}`, {
+    const res = await safeOutboundFetch(`${base}/${encodeURIComponent(topic)}`, {
       method: "POST",
       headers,
       body: message,
+      signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      return { ok: false, error: `ntfy server responded ${res.status}${text ? `: ${text.slice(0, 200)}` : ""}` };
+      // Do not reflect arbitrary upstream response bodies to the user.
+      return { ok: false, error: `ntfy server responded with HTTP ${res.status}.` };
     }
     return { ok: true };
   } catch (err) {

@@ -6,6 +6,7 @@ import { toTraktEnvelope, RESOURCE_TO_TYPE } from "@/lib/trakt";
 import { parsePagination, paginated } from "@/lib/pagination";
 import { fireWebhook } from "@/lib/webhooks";
 import { Prisma } from "@prisma/client";
+import { mergeEpisodeProgress } from "@/lib/episodeProgress";
 
 export const dynamic = "force-dynamic";
 
@@ -63,48 +64,66 @@ export async function POST(req: NextRequest) {
   const entries = parseSyncBody(await req.json().catch(() => ({})));
   const resolved = await findMediaItems(auth.userId, entries);
 
-  await Promise.all(
-    resolved.map(({ item, entry }) => {
-      const isEpisodeWatch =
-        typeof entry.seasonNumber === "number" && typeof entry.episodeNumber === "number";
-      const watchedAt = entry.watchedAt ? new Date(entry.watchedAt) : new Date();
+  // Multiple entries can target the same show. Group them first so every
+  // episode is merged into one progress map instead of repeatedly writing
+  // a stale copy of the same JSON value.
+  const byItem = new Map<string, { item: (typeof resolved)[number]["item"]; entries: (typeof resolved)[number]["entry"][] }>();
+  for (const row of resolved) {
+    const group = byItem.get(row.item.id) ?? { item: row.item, entries: [] };
+    group.entries.push(row.entry);
+    byItem.set(row.item.id, group);
+  }
 
-      // For episode-level watches: append to episodeProgress; do NOT touch
-      // status/finishedAt (the detail page derives those from this map). For
-      // movie-style watches: first watch flips to COMPLETED; subsequent
-      // watches on an already-COMPLETED item count as rewatches.
-      const updateData: Prisma.MediaItemUpdateInput = isEpisodeWatch
-        ? {}
-        : item.status === "COMPLETED"
-        ? { rewatchCount: { increment: 1 }, finishedAt: watchedAt }
-        : { status: "COMPLETED", finishedAt: watchedAt };
-
-      if (isEpisodeWatch) {
-        const map = (item.episodeProgress as Record<string, number[]> | null) ?? {};
-        const season = String(entry.seasonNumber);
-        const list = map[season] ?? [];
-        if (!list.includes(entry.episodeNumber!)) {
-          map[season] = [...list, entry.episodeNumber!].sort((a, b) => a - b);
-          updateData.episodeProgress = map as Prisma.InputJsonValue;
-        }
-      }
-
-      return prisma.$transaction([
-        prisma.watchHistory.create({
-          data: {
+  await Promise.all([...byItem.values()].map(async ({ item, entries }) => {
+    // Serializable transactions prevent concurrent sync requests from silently
+    // overwriting each other's episodeProgress JSON. Retry serialization conflicts.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await prisma.$transaction(async (tx) => {
+          const current = await tx.mediaItem.findFirst({ where: { id: item.id, userId: auth.userId } });
+          if (!current) return;
+          const episodeEntries = entries.filter((entry) =>
+            typeof entry.seasonNumber === "number" && typeof entry.episodeNumber === "number");
+          const movieEntries = entries.filter((entry) => !episodeEntries.includes(entry));
+          const { progress: map, changed: progressChanged } = mergeEpisodeProgress(
+            current.episodeProgress as Record<string, number[]> | null,
+            episodeEntries
+          );
+          const historyRows = entries.map((entry) => ({
             userId: auth.userId,
             mediaItemId: item.id,
             action: "watch",
-            seasonNumber: entry.seasonNumber,
-            episodeNumber: entry.episodeNumber,
-            watchedAt,
-          },
-        }),
-        prisma.mediaItem.update({ where: { id: item.id }, data: updateData }),
-      ]);
-    })
-  );
-  await Promise.all(resolved.map(({ item }) => fireWebhook(auth.userId, "item.watched", { id: item.id })));
+            seasonNumber: entry.seasonNumber ?? null,
+            episodeNumber: entry.episodeNumber ?? null,
+            watchedAt: entry.watchedAt ? new Date(entry.watchedAt) : new Date(),
+          }));
+          await tx.watchHistory.createMany({ data: historyRows });
+          const updateData: Prisma.MediaItemUpdateInput = {};
+          if (progressChanged) updateData.episodeProgress = map as Prisma.InputJsonValue;
+          if (movieEntries.length) {
+            const watchedAt = movieEntries.reduce((latest, entry) => {
+              const date = entry.watchedAt ? new Date(entry.watchedAt) : new Date();
+              return date > latest ? date : latest;
+            }, new Date(0));
+            if (current.status === "COMPLETED") {
+              updateData.rewatchCount = { increment: movieEntries.length };
+              updateData.finishedAt = watchedAt;
+            } else {
+              updateData.status = "COMPLETED";
+              updateData.finishedAt = watchedAt;
+              if (movieEntries.length > 1) updateData.rewatchCount = { increment: movieEntries.length - 1 };
+            }
+          }
+          if (Object.keys(updateData).length) await tx.mediaItem.update({ where: { id: item.id }, data: updateData });
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+        break;
+      } catch (error) {
+        const code = (error as { code?: string }).code;
+        if (code !== "P2034" || attempt === 2) throw error;
+      }
+    }
+  }));
+  await Promise.all([...byItem.keys()].map((id) => fireWebhook(auth.userId, "item.watched", { id })));
 
   const added: Record<string, number> = {};
   for (const { entry } of resolved) added[entry.type] = (added[entry.type] ?? 0) + 1;

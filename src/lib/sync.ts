@@ -21,15 +21,22 @@ export function parseSyncBody(body: unknown): SyncEntry[] {
     const list = obj[resource];
     if (!Array.isArray(list)) continue;
     for (const raw of list) {
-      const r = (raw ?? {}) as Record<string, unknown>;
+      if (entries.length >= 1000) return entries;
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+      const r = raw as Record<string, unknown>;
+      const watchedAt = typeof r.watched_at === "string" && Number.isFinite(Date.parse(r.watched_at)) ? r.watched_at : undefined;
       entries.push({
-        ids: (r.ids as Record<string, string>) ?? undefined,
-        title: typeof r.title === "string" ? r.title : undefined,
-        year: typeof r.year === "number" ? r.year : undefined,
+        ids: r.ids && typeof r.ids === "object" && !Array.isArray(r.ids)
+          ? Object.fromEntries(Object.entries(r.ids as Record<string, unknown>)
+              .filter(([, value]) => typeof value === "string" || typeof value === "number")
+              .map(([key, value]) => [key, String(value)]))
+          : undefined,
+        title: typeof r.title === "string" ? r.title.slice(0, 500) : undefined,
+        year: Number.isInteger(r.year) && (r.year as number) > 0 ? r.year as number : undefined,
         type,
-        seasonNumber: typeof r.season === "number" ? r.season : undefined,
-        episodeNumber: typeof r.episode === "number" ? r.episode : undefined,
-        watchedAt: typeof r.watched_at === "string" ? r.watched_at : undefined,
+        seasonNumber: Number.isInteger(r.season) && (r.season as number) >= 0 ? r.season as number : undefined,
+        episodeNumber: Number.isInteger(r.episode) && (r.episode as number) > 0 ? r.episode as number : undefined,
+        watchedAt,
         rating: typeof r.rating === "number" ? r.rating : undefined,
       });
     }

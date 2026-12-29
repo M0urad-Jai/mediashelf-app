@@ -4,12 +4,15 @@ import { prisma } from "@/lib/prisma";
 import { validatePassword } from "@/lib/auth";
 import { blindIndex, encryptField, encryptNullable } from "@/lib/crypto";
 import { sendVerificationEmail } from "@/lib/emailVerification";
+import { checkRateLimit, RATE_LIMITS, requestIp } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
+  const body = await req.json().catch(() => ({}));
   const email = String(body.email || "").toLowerCase().trim();
+  const ipLimit = await checkRateLimit(`register:${requestIp(req)}:${email ? blindIndex(email) : "missing"}`, RATE_LIMITS.registration.limit, RATE_LIMITS.registration.windowSeconds);
+  if (!ipLimit.allowed) return NextResponse.json({ error: "Too many registration attempts. Try again later." }, { status: 429 });
   const password = String(body.password || "");
   const name = body.name ? String(body.name).trim() : null;
 

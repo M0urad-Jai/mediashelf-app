@@ -2,7 +2,7 @@
   "name": "mediashelf",
   "version": "0.0.1",
   "private": true,
-  "description": "A self-hosted, all-media library tracker (books, movies, albums, shows, anime, manga). Foundation layer only — no AI features yet, built to have them added on top.",
+  "description": "A self-hosted, all-media library tracker (books, movies, albums, shows, anime, manga). Foundation layer only \u2014 no AI features yet, built to have them added on top.",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
@@ -11,7 +11,8 @@
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "test": "tsx --test src/lib/security/*.test.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.20.0",

@@ -19,11 +19,11 @@ const spec = {
         type: "oauth2",
         flows: {
           authorizationCode: {
-            authorizationUrl: "/api/v1/oauth/authorize",
+            authorizationUrl: "/oauth/authorize",
             tokenUrl: "/api/v1/oauth/token",
-            scopes: { "*": "full access" },
+            scopes: { read: "read library data", write: "modify library data" },
           },
-          clientCredentials: { tokenUrl: "/api/v1/oauth/token", scopes: { "*": "full access" } },
+          clientCredentials: { tokenUrl: "/api/v1/oauth/token", scopes: { read: "read owner account data" } },
         },
       },
     },

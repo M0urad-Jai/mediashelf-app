@@ -1,16 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUserId } from "@/lib/requireUser";
-import { toPublicItems, toPublicUser } from "@/lib/serialize";
+import { toPublicItems, toPublicUser, toPublicCalendarEvents } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/account/export?format=json|csv
-// Exports everything MediaShelf knows about the signed-in user: profile,
-// every media item (decrypted, same as the rest of the app returns them),
-// and collections with the item ids they contain. CSV covers just the
-// media items, since that's the part people actually want in a
-// spreadsheet; JSON covers everything.
+// JSON exports the profile, media items, collections, watch history and
+// calendar events. CSV intentionally contains the media-item rows only.
 export async function GET(req: NextRequest) {
   const auth = await requireUserId();
   if (auth instanceof NextResponse) return auth;
@@ -18,7 +15,7 @@ export async function GET(req: NextRequest) {
 
   const format = new URL(req.url).searchParams.get("format") === "csv" ? "csv" : "json";
 
-  const [user, items, collections] = await Promise.all([
+  const [user, items, collections, watchHistory, calendarEvents] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, name: true, avatarUrl: true, createdAt: true },
@@ -28,6 +25,8 @@ export async function GET(req: NextRequest) {
       where: { userId },
       include: { items: { select: { mediaItemId: true, addedAt: true } } },
     }),
+    prisma.watchHistory.findMany({ where: { userId }, orderBy: { watchedAt: "asc" } }),
+    prisma.calendarEvent.findMany({ where: { userId }, orderBy: { date: "asc" } }),
   ]);
 
   if (!user) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -68,6 +67,8 @@ export async function GET(req: NextRequest) {
       createdAt: c.createdAt,
       items: c.items,
     })),
+    watchHistory,
+    calendarEvents: toPublicCalendarEvents(calendarEvents),
   };
 
   return new NextResponse(JSON.stringify(payload, null, 2), {

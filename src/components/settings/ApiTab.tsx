@@ -27,6 +27,7 @@ export default function ApiTab() {
   const [tokens, setTokens] = useState<ApiToken[] | null>(null);
   const [name, setName] = useState("");
   const [expiryDays, setExpiryDays] = useState<number | undefined>(undefined);
+  const [scope, setScope] = useState<"read" | "write" | "full">("read");
   const [creating, setCreating] = useState(false);
   const [freshToken, setFreshToken] = useState<string | null>(null);
 
@@ -45,7 +46,7 @@ export default function ApiTab() {
       const res = await fetch("/api/v1/tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: name.trim(), expiresInDays: expiryDays }),
+        body: JSON.stringify({ name: name.trim(), expiresInDays: expiryDays, scopes: scope === "full" ? ["*"] : [scope] }),
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
@@ -90,6 +91,13 @@ export default function ApiTab() {
               className="input"
               maxLength={80}
             />
+          </Field>
+          <Field label="Permissions">
+            <select value={scope} onChange={(e) => setScope(e.target.value as "read" | "write" | "full")} className="input">
+              <option value="read">Read only</option>
+              <option value="write">Write only</option>
+              <option value="full">Full access</option>
+            </select>
           </Field>
           <Field label="Expires">
             <select
@@ -136,7 +144,7 @@ export default function ApiTab() {
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate">{t.name}</div>
                   <div className="text-xs text-ink-faint">
-                    Created {new Date(t.createdAt).toLocaleDateString()}
+                    {t.scopes === "*" ? "Full access" : `Scopes: ${t.scopes}`} · Created {new Date(t.createdAt).toLocaleDateString()}
                     {t.lastUsedAt && ` · Last used ${new Date(t.lastUsedAt).toLocaleDateString()}`}
                     {t.expiresAt && ` · Expires ${new Date(t.expiresAt).toLocaleDateString()}`}
                     {t.revokedAt && " · Revoked"}

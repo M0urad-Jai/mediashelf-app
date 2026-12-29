@@ -33,10 +33,12 @@ export async function POST(req: NextRequest) {
 
   // Rotating securityStamp invalidates every JWT issued before this
   // change — anyone signed in elsewhere gets signed out on next request.
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash, securityStamp: randomUUID() },
-  });
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { passwordHash, securityStamp: randomUUID() } }),
+    prisma.apiToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    prisma.oAuthToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } }),
+    prisma.oAuthAuthorization.updateMany({ where: { userId, usedAt: null }, data: { usedAt: new Date() } }),
+  ]);
 
   return NextResponse.json({ ok: true });
 }

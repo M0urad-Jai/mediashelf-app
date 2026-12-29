@@ -26,9 +26,16 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
   const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : "API Token";
-  const scopes: string[] = Array.isArray(body.scopes) && body.scopes.length ? body.scopes : ["*"];
-  const expiresAt =
-    typeof body.expiresInDays === "number" ? new Date(Date.now() + body.expiresInDays * 86400000) : null;
+  const allowedScopes = new Set(["read", "write", "*"]);
+  const requested = Array.isArray(body.scopes) && body.scopes.length ? body.scopes : ["read"];
+  if (requested.some((scope: unknown) => typeof scope !== "string" || !allowedScopes.has(scope)) || (requested.includes("*") && requested.length > 1)) {
+    return NextResponse.json({ error: "scopes must contain read, write, or * (not combined with other scopes)" }, { status: 400 });
+  }
+  const scopes: string[] = [...new Set(requested as string[])];
+  if (body.expiresInDays !== undefined && (!Number.isInteger(body.expiresInDays) || body.expiresInDays < 1 || body.expiresInDays > 3650)) {
+    return NextResponse.json({ error: "expiresInDays must be an integer between 1 and 3650" }, { status: 400 });
+  }
+  const expiresAt = typeof body.expiresInDays === "number" ? new Date(Date.now() + body.expiresInDays * 86400000) : null;
 
   const { raw, hash } = generateToken("msk");
   const token = await prisma.apiToken.create({

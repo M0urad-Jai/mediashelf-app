@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { blindIndex, decryptField, decryptNullable } from "@/lib/crypto";
 import { verifyTotpToken, consumeBackupCode } from "@/lib/totp";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
@@ -18,13 +19,21 @@ export const authOptions: NextAuthOptions = {
         password: { label: "Password", type: "password" },
         otp: { label: "One-time code", type: "text" },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) return null;
+        const normalizedEmail = credentials.email.toLowerCase().trim();
+        const loginLimits = [checkRateLimit(`login:email:${blindIndex(normalizedEmail)}`, RATE_LIMITS.login.limit, RATE_LIMITS.login.windowSeconds)];
+        if (process.env.TRUST_PROXY_HEADERS === "true") {
+          const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim();
+          if (ip) loginLimits.push(checkRateLimit(`login:ip:${ip}`, RATE_LIMITS.perIp.limit, RATE_LIMITS.perIp.windowSeconds));
+        }
+        const loginResults = await Promise.all(loginLimits);
+        if (loginResults.some((result) => !result.allowed)) throw new Error("LOGIN_RATE_LIMITED");
 
         // Email is encrypted at rest, so we look up by its blind index
         // (a keyed HMAC) rather than the ciphertext itself.
         const user = await prisma.user.findUnique({
-          where: { emailHash: blindIndex(credentials.email) },
+          where: { emailHash: blindIndex(normalizedEmail) },
         });
         if (!user) return null;
 

@@ -3,3 +3,8 @@ node_modules/
 .env
 *.log
 .DS_Store
+# Runtime ntfy state may contain account data and cached messages.
+ntfy/cache/*
+ntfy/data/*
+!ntfy/cache/.gitkeep
+!ntfy/data/.gitkeep

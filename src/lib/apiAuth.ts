@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { hashToken } from "@/lib/apiToken";
-import { checkRateLimit, RATE_LIMITS } from "@/lib/rateLimit";
+import { checkRateLimit, RATE_LIMITS, requestIp } from "@/lib/rateLimit";
+import { hasApiScope, requiredApiScope } from "@/lib/apiScopes";
 
 export type ApiAuthContext = { userId: string; scopes: string[] };
 
@@ -36,12 +37,16 @@ export async function requireApiUser(req: NextRequest): Promise<ApiAuthContext |
     ctx = { userId, scopes: ["*"] };
   }
 
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const [userLimit, ipLimit] = await Promise.all([
-    checkRateLimit(`user:${ctx.userId}`, RATE_LIMITS.perUser.limit, RATE_LIMITS.perUser.windowSeconds),
-    checkRateLimit(`ip:${ip}`, RATE_LIMITS.perIp.limit, RATE_LIMITS.perIp.windowSeconds),
-  ]);
-  if (!userLimit.allowed || !ipLimit.allowed) {
+  // Scope enforcement is centralized so newly-added API v1 handlers cannot
+  // accidentally omit authorization checks. Session cookies remain full-access.
+  const requiredScope = requiredApiScope(req.method);
+  if (!hasApiScope(ctx.scopes, requiredScope)) return err("insufficient_scope", 403, { required_scope: requiredScope });
+
+  const ip = requestIp(req);
+  const limits = [checkRateLimit(`user:${ctx.userId}`, RATE_LIMITS.perUser.limit, RATE_LIMITS.perUser.windowSeconds)];
+  if (ip !== "untrusted-proxy") limits.push(checkRateLimit(`ip:${ip}`, RATE_LIMITS.perIp.limit, RATE_LIMITS.perIp.windowSeconds));
+  const results = await Promise.all(limits);
+  if (results.some((limit) => !limit.allowed)) {
     return err("rate_limit_exceeded", 429, { retry_after: RATE_LIMITS.perIp.windowSeconds });
   }
 

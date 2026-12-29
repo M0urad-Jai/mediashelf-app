@@ -47,7 +47,9 @@ export async function POST(req: NextRequest) {
     .map((u) => {
       try {
         const parsed = new URL(u);
-        return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+        const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+        if (parsed.username || parsed.password || parsed.hash) return null;
+        return parsed.protocol === "https:" || (parsed.protocol === "http:" && loopback) ? parsed.toString() : null;
       } catch {
         return null;
       }
@@ -55,7 +57,7 @@ export async function POST(req: NextRequest) {
     .filter((u): u is string => u !== null);
 
   if (!name || redirectUris.length === 0) {
-    return NextResponse.json({ error: "name and at least one valid http(s) redirectUri are required" }, { status: 400 });
+    return NextResponse.json({ error: "name and at least one valid HTTPS (or loopback HTTP) redirectUri are required" }, { status: 400 });
   }
 
   const clientId = crypto.randomBytes(12).toString("hex");

@@ -20,7 +20,9 @@ function getClient(): Redis | null {
 
   client = new Redis(url, {
     maxRetriesPerRequest: 1,
-    retryStrategy: (times) => (times > 5 ? null : Math.min(times * 200, 2000)),
+    // Keep retrying with capped backoff; a transient outage must not permanently
+    // disable the shared Redis client until the process restarts.
+    retryStrategy: (times) => Math.min(times * 500, 10_000),
   });
   client.on("error", (err) => {
     console.error("[cache] Redis error:", err.message);

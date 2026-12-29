@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
+import { safeOutboundFetch } from "@/lib/security/outboundUrl";
 
 /** Best-effort delivery — failures are logged, never thrown, so callers can fire-and-forget. */
 export async function fireWebhook(userId: string, event: string, payload: unknown): Promise<void> {
@@ -15,14 +16,14 @@ export async function fireWebhook(userId: string, event: string, payload: unknow
           // 5s timeout: a single hung webhook must not stall the calling route
           // (history POST, etc.) — it's called from inside a Promise.all of
           // per-item webhook dispatches.
-          await fetch(h.url, {
+          await safeOutboundFetch(h.url, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-Webhook-Signature": signature },
             body,
             signal: AbortSignal.timeout(5000),
           });
         } catch (err) {
-          console.error(`[webhooks] delivery to ${h.url} failed:`, (err as Error).message);
+          console.error(`[webhooks] delivery for hook ${h.id} failed:`, (err as Error).message);
         }
       })
   );
