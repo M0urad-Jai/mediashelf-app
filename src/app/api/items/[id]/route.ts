@@ -19,7 +19,9 @@ export async function GET(
   const auth = await requireUserId();
   if (auth instanceof NextResponse) return auth;
 
-  const item = await findOwnedItem(params.id, auth);
+  // FIX: Await params to unwrap the Promise before accessing its properties
+  const { id } = await params;
+  const item = await findOwnedItem(id, auth);
   if (!item) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json({ item: toPublicItem(item) });
 }

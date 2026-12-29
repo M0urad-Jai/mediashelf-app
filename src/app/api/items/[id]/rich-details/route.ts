@@ -62,7 +62,9 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const auth = await requireUserId();
   if (auth instanceof NextResponse) return auth;
 
-  const item = await prisma.mediaItem.findUnique({ where: { id: params.id } });
+  // FIX: Await params to unwrap the Promise before accessing its properties
+  const { id } = await params;
+  const item = await prisma.mediaItem.findUnique({ where: { id: id } });
   if (!item || item.userId !== auth) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

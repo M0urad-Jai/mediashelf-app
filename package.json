@@ -2,7 +2,7 @@
   "name": "mediashelf",
   "version": "0.0.1",
   "private": true,
-  "description": "A self-hosted, all-media library tracker (books, movies, albums, shows, anime, manga). Foundation layer only \u2014 no AI features yet, built to have them added on top.",
+  "description": "A self-hosted, all-media library tracker (books, movies, albums, shows, anime, manga). Foundation layer only — no AI features yet, built to have them added on top.",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
@@ -19,15 +19,15 @@
     "bcryptjs": "^2.4.3",
     "ioredis": "^5.4.1",
     "lucide-react": "^0.383.0",
-    "next": "14.2.35",
+    "next": "^16.5.3",
     "next-auth": "^4.24.7",
-    "nodemailer": "^7.0.7",
+    "nodemailer": "^11.4.1",
     "otpauth": "^9.3.6",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.12.7",
-    "sharp": "^0.33.5"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
